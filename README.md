@@ -1,73 +1,62 @@
-# Welcome to your Lovable project
+# CIVA - AI-Powered ISO Compliance Platform
 
-## Project info
+A comprehensive AI-powered platform for ISO compliance, governance, risk management, and document generation.
 
-**URL**: https://lovable.dev/projects/e859940c-ba53-48c3-af6f-6d84451f44b5
+## Features
 
-## How can I edit this code?
+- 🤖 AI-powered document generation
+- 📋 ISO compliance management
+- 🔐 Secure authentication with Google OAuth
+- 📊 Training and compliance tracking
+- 💾 Document vault and management
+- 🎯 GRC (Governance, Risk, Compliance) modules
 
-There are several ways of editing your application.
+## Quick Start
 
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/e859940c-ba53-48c3-af6f-6d84451f44b5) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
+```bash
+# Clone the repository
 git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
 cd <YOUR_PROJECT_NAME>
 
-# Step 3: Install the necessary dependencies.
-npm i
+# Install dependencies
+npm install
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
+# Start development server
 npm run dev
+
+# Build for production
+npm run build
+
+# Preview production build
+npm run preview
 ```
 
-**Edit a file directly in GitHub**
+## Environment Variables
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+Create a `.env` file with:
 
-**Use GitHub Codespaces**
+```bash
+VITE_SUPABASE_URL=your_supabase_url
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+VITE_OPENAI_API_KEY=your_openai_api_key
+VITE_GOOGLE_CLIENT_ID=your_google_client_id
+```
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Deployment to Render
 
-## What technologies are used for this project?
+The project is pre-configured for Render deployment:
 
-This project is built with:
+1. **Push to GitHub**: Ensure your code is in a GitHub repository
+2. **Connect to Render**: Link your repository to Render
+3. **Set Environment Variables**: Configure required variables in Render dashboard
+4. **Deploy**: Use the included `render.yaml` for automatic deployment
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+For detailed deployment instructions, see [RENDER_DEPLOYMENT.md](./RENDER_DEPLOYMENT.md)
 
-## How can I deploy this project?
+## Technologies
 
-Simply open [Lovable](https://lovable.dev/projects/e859940c-ba53-48c3-af6f-6d84451f44b5) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+- **Frontend**: React 18, TypeScript, Vite
+- **UI**: Tailwind CSS, Radix UI, shadcn/ui
+- **Backend**: Supabase
+- **AI**: OpenAI GPT-4
+- **Auth**: Google OAuth, Supabase Auth
