@@ -7,8 +7,12 @@ import {
   GraduationCap, 
   Archive,
   Menu,
-  X
+  X,
+  Lock,
+  CreditCard
 } from "lucide-react"
+import { useAuth } from "@/hooks/useAuth"
+import { useLanguage } from "@/hooks/useLanguage"
 
 import {
   Sidebar,
@@ -22,50 +26,78 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 
-const agents = [
-  { 
-    title: "ISO Standards", 
-    url: "/iso-standard", 
-    icon: BookOpen,
-    description: "Guide for ISO standards and their applications"
-  },
-  { 
-    title: "Document First", 
-    url: "/document-first", 
-    icon: FileText,
-    description: "Create ISO standard documents"
-  },
-  { 
-    title: "Audit", 
-    url: "/audit", 
-    icon: Shield,
-    description: "Prepare for internal and external audits"
-  },
-  { 
-    title: "Training", 
-    url: "/training", 
-    icon: GraduationCap,
-    description: "ISO standards training modules"
-  },
-  { 
-    title: "Vault", 
-    url: "/vault", 
-    icon: Archive,
-    description: "Document storage and AI-powered chat"
-  },
-]
-
 export function AppSidebar() {
   const { state } = useSidebar()
+  const { user } = useAuth()
+  const { t } = useLanguage()
   const location = useLocation()
   const currentPath = location.pathname
   const isCollapsed = state === "collapsed"
 
+  // Get user's allowed agents
+  const allowedAgents = user?.allowed_agents || []
+  const isSuperAdmin = user?.role === 'super_admin'
+
+  // Translated agent data
+  const allAgents = [
+    { 
+      id: "iso_standards",
+      title: t('isoStandards'), 
+      url: "/iso-standard", 
+      icon: BookOpen,
+      description: t('guideForISOStandards')
+    },
+    { 
+      id: "document_first",
+      title: t('generateDocument'), 
+      url: "/document-first", 
+      icon: FileText,
+      description: t('createISODocuments')
+    },
+    { 
+      id: "audit_buddy",
+      title: "Audit Buddy", 
+      url: "/audit", 
+      icon: Shield,
+      description: t('prepareForAudits')
+    },
+    { 
+      id: "training",
+      title: t('training'), 
+      url: "/training", 
+      icon: GraduationCap,
+      description: t('isoTrainingModules')
+    },
+    { 
+      id: "vault",
+      title: "Vault", 
+      url: "/vault", 
+      icon: Archive,
+      description: t('documentStorageChat')
+    },
+  ]
+
   const isActive = (path: string) => currentPath === path
-  const getNavCls = ({ isActive }: { isActive: boolean }) =>
-    isActive 
+  
+  const getNavCls = (agent: typeof allAgents[0]) => {
+    const hasAccess = isSuperAdmin || allowedAgents.includes(agent.id)
+    const active = isActive(agent.url)
+    
+    if (!hasAccess) {
+      return "opacity-50 cursor-not-allowed bg-muted/30"
+    }
+    
+    return active 
       ? "bg-gradient-primary text-white shadow-soft font-medium" 
       : "hover:bg-muted/50 hover:shadow-soft transition-all duration-200 text-foreground"
+  }
+
+  const handleAgentClick = (e: React.MouseEvent, agent: typeof allAgents[0]) => {
+    const hasAccess = isSuperAdmin || allowedAgents.includes(agent.id)
+    if (!hasAccess) {
+      e.preventDefault()
+    }
+  }
 
   return (
     <Sidebar
@@ -100,28 +132,78 @@ export function AppSidebar() {
           
           <SidebarGroupContent>
             <SidebarMenu className="space-y-2">
-              {agents.map((agent) => (
-                <SidebarMenuItem key={agent.title}>
-                  <SidebarMenuButton asChild className="h-auto p-3">
-                    <NavLink 
-                      to={agent.url} 
-                      end 
-                      className={getNavCls}
-                      title={isCollapsed ? agent.title : undefined}
-                    >
-                      <agent.icon className={`${isCollapsed ? "h-5 w-5" : "h-4 w-4"} shrink-0`} />
-                      {!isCollapsed && (
-                        <div className="flex flex-col flex-1 min-w-0">
-                          <span className="font-medium text-foreground leading-tight whitespace-normal break-words">{agent.title}</span>
-                          <span className="text-xs text-muted-foreground/80 leading-relaxed whitespace-normal break-words">
-                            {agent.description}
-                          </span>
+              {allAgents.map((agent) => {
+                const hasAccess = isSuperAdmin || allowedAgents.includes(agent.id)
+                
+                return (
+                  <SidebarMenuItem key={agent.title}>
+                    <SidebarMenuButton asChild className="h-auto p-3">
+                      <NavLink 
+                        to={hasAccess ? agent.url : "#"} 
+                        end 
+                        className={getNavCls(agent)}
+                        title={isCollapsed ? agent.title : undefined}
+                        onClick={(e) => handleAgentClick(e, agent)}
+                      >
+                        <div className="relative">
+                          <agent.icon className={`${isCollapsed ? "h-5 w-5" : "h-4 w-4"} shrink-0`} />
+                          {!hasAccess && !isCollapsed && (
+                            <Lock className="absolute -top-1 -right-1 h-3 w-3 text-red-500" />
+                          )}
                         </div>
-                      )}
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+                        {!isCollapsed && (
+                          <div className="flex flex-col flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-foreground leading-tight whitespace-normal break-words">
+                                {agent.title}
+                              </span>
+                              {!hasAccess && (
+                                <Lock className="h-3 w-3 text-red-500 shrink-0" />
+                              )}
+                            </div>
+                            <span className="text-xs text-muted-foreground/80 leading-relaxed whitespace-normal break-words">
+                              {hasAccess ? agent.description : t('accessRestricted')}
+                            </span>
+                          </div>
+                        )}
+                      </NavLink>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* Subscription Link */}
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild className="h-auto p-3">
+                  <NavLink 
+                    to="/subscription"
+                    className={({ isActive }) =>
+                      isActive 
+                        ? "bg-gradient-primary text-white shadow-soft font-medium" 
+                        : "hover:bg-muted/50 hover:shadow-soft transition-all duration-200 text-foreground"
+                    }
+                    title={isCollapsed ? t('manageSubscription') : undefined}
+                  >
+                    <CreditCard className={`${isCollapsed ? "h-5 w-5" : "h-4 w-4"} shrink-0`} />
+                    {!isCollapsed && (
+                      <div className="flex flex-col flex-1 min-w-0">
+                        <span className="font-medium text-foreground leading-tight">
+                          {t('manageSubscription')}
+                        </span>
+                        <span className="text-xs text-muted-foreground/80 leading-relaxed">
+                          {t('viewPlansAndBilling')}
+                        </span>
+                      </div>
+                    )}
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

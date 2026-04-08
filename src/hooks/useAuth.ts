@@ -1,49 +1,65 @@
 import { useState, useEffect } from "react"
-import { supabase } from "@/integrations/supabase/client"
-import type { User, Session } from "@supabase/supabase-js"
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+interface User {
+  id: string
+  email: string
+  role: string
+  status: string
+  email_verified: boolean
+  allowed_agents?: string[]
+}
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null)
-  const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // Set up Supabase auth state listener
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        console.log('Auth state changed:', event, session?.user?.email)
-        setSession(session)
-        setUser(session?.user ?? null)
-        setLoading(false)
+    // Check for existing token and user in localStorage
+    const token = localStorage.getItem('token')
+    const storedUser = localStorage.getItem('user')
+    
+    if (token && storedUser) {
+      try {
+        const parsedUser = JSON.parse(storedUser)
+        setUser(parsedUser)
+      } catch (error) {
+        console.error('Error parsing stored user:', error)
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
       }
-    )
-
-    // Check for existing Supabase session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      console.log('Initial session check:', session?.user?.email)
-      setSession(session)
-      setUser(session?.user ?? null)
-      setLoading(false)
-    })
-
-    return () => subscription.unsubscribe()
+    }
+    
+    setLoading(false)
   }, [])
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut()
-    if (error) {
+    try {
+      // Call backend signout endpoint
+      await fetch(`${API_URL}/api/auth/signout`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      })
+    } catch (error) {
       console.error('Error signing out:', error)
+    } finally {
+      // Clear local storage
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      setUser(null)
+      // Redirect to auth page
+      window.location.href = '/auth'
     }
   }
 
-  // Check if user signed in with Google OAuth provider
-  const isGoogleUser = session?.user?.app_metadata?.provider === 'google'
-
   return {
     user,
-    session,
+    session: user ? { user } : null, // For backward compatibility
     loading,
     signOut,
-    isGoogleUser
+    isGoogleUser: false // No longer using Google OAuth
   }
 }

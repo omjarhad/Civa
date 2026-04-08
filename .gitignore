@@ -1,119 +1,144 @@
 # Dependencies
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-# Build outputs
-dist/
-dist-ssr/
-*.local
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea/
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+backend/venv/
+backend/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
 
 # Environment variables
 .env
 .env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.production
+.env.*.local
+backend/.env
+backend/.env.local
 
-# TypeScript
-*.tsbuildinfo
+# Build outputs
+dist/
+build/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
 
 # Logs
-logs/
 *.log
+logs/
+backend/activity_logs.json
 
-# Runtime data
-pids/
-*.pid
-*.seed
-*.pid.lock
+# Database
+*.db
+*.sqlite
+*.sqlite3
+backend/chroma_db/
 
-# Coverage directory used by tools like istanbul
-coverage/
-*.lcov
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
 
-# Dependency directories
-jspm_packages/
+# Temporary files
+*.tmp
+*.temp
+.cache/
 
-# Optional npm cache directory
-.npm
+# Vercel
+.vercel
 
-# Optional eslint cache
-.eslintcache
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
 
-# Microbundle cache
-.rpt2_cache/
-.rts2_cache_cjs/
-.rts2_cache_es/
-.rts2_cache_umd/
+# Virtual environments
+venv/
+ENV/
+env/
+.venv
 
-# Optional REPL history
-.node_repl_history
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
 
-# Output of 'npm pack'
-*.tgz
+# PyInstaller
+*.manifest
+*.spec
 
-# Yarn Integrity file
-.yarn-integrity
-
-# parcel-bundler cache (https://parceljs.org/)
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.coverage
+.coverage.*
 .cache
-.parcel-cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
 
-# Next.js build output
-.next
+# Jupyter Notebook
+.ipynb_checkpoints
 
-# Nuxt.js build / generate output
-.nuxt
+# pyenv
+.python-version
 
-# Storybook build outputs
-.out
-.storybook-out
+# Celery
+celerybeat-schedule
+celerybeat.pid
 
-# Temporary folders
-tmp/
-temp/
+# SageMath parsed files
+*.sage.py
 
-# OS generated files
-Thumbs.db
-ehthumbs.db
-Desktop.ini
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
 
-# Recycle Bin used on file shares
-$RECYCLE.BIN/
+# Spyder project settings
+.spyderproject
+.spyproject
 
-# Windows Installer files
-*.cab
-*.msi
-*.msix
-*.msm
-*.msp
+# Rope project settings
+.ropeproject
 
-# Windows shortcuts
-*.lnk
+# mkdocs documentation
+/site
 
-# JetBrains IDEs
-.idea/
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
 
-# Visual Studio Code
-.vscode/
-
-# Supabase
-.env.local
-
-# PDF files (optional - remove if you want to include PDFs)
-*.pdf
+# Pyre type checker
+.pyre/

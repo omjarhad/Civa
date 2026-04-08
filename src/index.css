@@ -120,3 +120,36 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Custom scrollbar hiding for ChatGPT-style tabs */
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  
+  /* Smooth tab transitions */
+  .tab-transition {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  
+  /* ChatGPT-style tab hover effects */
+  .chat-tab {
+    @apply relative overflow-hidden;
+  }
+  
+  .chat-tab::before {
+    content: '';
+    @apply absolute inset-0 bg-gradient-to-r from-transparent via-primary/5 to-transparent;
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+  }
+  
+  .chat-tab:hover::before {
+    transform: translateX(100%);
+  }
+}

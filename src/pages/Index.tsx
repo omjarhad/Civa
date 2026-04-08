@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "@/hooks/useAuth"
+import { useLanguage } from "@/hooks/useLanguage"
 import { 
   BookOpen, 
   FileText, 
@@ -16,59 +17,60 @@ import {
   Users
 } from "lucide-react"
 
-const agents = [
-  {
-    name: "ISO Standards",
-    path: "/iso-standard",
-    icon: BookOpen,
-    description: "Expert guidance on ISO standards and their applications for your business needs",
-    features: ["Standard recommendations", "Compliance guidance", "Best practices"],
-    color: "from-blue-500 to-blue-600"
-  },
-  {
-    name: "Document First",
-    path: "/document-first",
-    icon: FileText,
-    description: "Generate comprehensive ISO documents tailored to your organization",
-    features: ["Auto-generation", "Customizable templates", "Professional formatting"],
-    color: "from-green-500 to-green-600"
-  },
-  {
-    name: "Audit",
-    path: "/audit",
-    icon: Shield,
-    description: "Prepare for audits with AI-generated quizzes and assessments",
-    features: ["Dynamic questions", "Instant feedback", "Progress tracking"],
-    color: "from-purple-500 to-purple-600"
-  },
-  {
-    name: "Training",
-    path: "/training",
-    icon: GraduationCap,
-    description: "Comprehensive training modules for ISO standards mastery",
-    features: ["Interactive content", "Certification paths", "Progress analytics"],
-    color: "from-yellow-500 to-yellow-600"
-  },
-  {
-    name: "Vault",
-    path: "/vault",
-    icon: Archive,
-    description: "Secure document storage with AI-powered search and chat",
-    features: ["Smart search", "AI assistant", "Document management"],
-    color: "from-indigo-500 to-indigo-600"
-  }
-]
-
-const stats = [
-  { label: "AI Agents", value: "5", icon: Users },
-  { label: "ISO Standards", value: "50+", icon: BookOpen },
-  { label: "Document Templates", value: "100+", icon: FileText },
-  { label: "Training Modules", value: "25+", icon: GraduationCap }
-]
-
 const Index = () => {
   const navigate = useNavigate()
   const { user, loading, signOut } = useAuth()
+  const { t } = useLanguage()
+
+  const agents = [
+    {
+      name: t('isoStandards'),
+      path: "/iso-standard",
+      icon: BookOpen,
+      description: t('guideForISOStandards'),
+      features: [t('standardRecommendations'), t('complianceGuidance'), t('bestPractices')],
+      color: "from-blue-500 to-blue-600"
+    },
+    {
+      name: "Document First",
+      path: "/document-first",
+      icon: FileText,
+      description: t('createISODocuments'),
+      features: [t('autoGeneration'), t('customizableTemplates'), t('professionalFormatting')],
+      color: "from-green-500 to-green-600"
+    },
+    {
+      name: "Audit Buddy",
+      path: "/audit",
+      icon: Shield,
+      description: t('prepareForAudits'),
+      features: [t('dynamicQuestions'), t('instantFeedback'), t('progressTracking')],
+      color: "from-purple-500 to-purple-600"
+    },
+    {
+      name: t('training'),
+      path: "/training",
+      icon: GraduationCap,
+      description: t('isoTrainingModules'),
+      features: [t('interactiveContent'), t('certificationPaths'), t('progressAnalytics')],
+      color: "from-yellow-500 to-yellow-600"
+    },
+    {
+      name: "Vault",
+      path: "/vault",
+      icon: Archive,
+      description: t('documentStorageChat'),
+      features: [t('smartSearch'), t('aiAssistant'), t('documentManagement')],
+      color: "from-indigo-500 to-indigo-600"
+    }
+  ]
+
+  const stats = [
+    { label: t('aiAgents'), value: "5", icon: Users },
+    { label: t('isoStandards'), value: "50+", icon: BookOpen },
+    { label: t('documentTemplates'), value: "100+", icon: FileText },
+    { label: t('trainingModules'), value: "25+", icon: GraduationCap }
+  ]
 
   // Redirect authenticated users to the dashboard
   useEffect(() => {
@@ -84,7 +86,7 @@ const Index = () => {
         <div className="text-center space-y-4">
           <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-primary mx-auto"></div>
           <p className="text-lg text-muted-foreground">
-            {user ? "Redirecting to dashboard..." : "Loading..."}
+            {user ? t('redirectingToDashboard') : t('loading')}
           </p>
         </div>
       </div>
@@ -101,16 +103,15 @@ const Index = () => {
             <div className="space-y-4">
               <div className="inline-flex items-center gap-2 bg-primary/10 text-primary px-4 py-2 rounded-full text-sm font-medium">
                 <Star className="w-4 h-4" />
-                CIVA - AI-Powered ISO Compliance Platform
+                CIVA - {t('aiPoweredISOCompliance')}
               </div>
               
               <h1 className="text-5xl lg:text-7xl font-bold bg-gradient-hero bg-clip-text text-transparent">
-                Welcome to CIVA
+                {t('welcomeToCIVA')}
               </h1>
               
               <p className="text-xl lg:text-2xl text-muted-foreground max-w-3xl mx-auto leading-relaxed">
-                Your comprehensive AI-powered platform for ISO standards compliance, 
-                documentation, training, and audit preparation
+                {t('comprehensiveAIPlatform')}
               </p>
             </div>
 
@@ -123,7 +124,7 @@ const Index = () => {
                     variant="gradient"
                     className="text-lg"
                   >
-                    Explore
+                    {t('explore')}
                     <ArrowRight className="w-5 h-5 ml-2" />
                   </Button>
                   <Button 
@@ -132,7 +133,7 @@ const Index = () => {
                     variant="outline"
                     className="text-lg"
                   >
-                    Sign Out
+                    {t('signOut')}
                   </Button>
                 </>
               ) : (
@@ -143,7 +144,7 @@ const Index = () => {
                     variant="gradient"
                     className="text-lg"
                   >
-                    Get Started
+                    {t('getStarted')}
                     <ArrowRight className="w-5 h-5 ml-2" />
                   </Button>
                   <Button 
@@ -152,7 +153,7 @@ const Index = () => {
                     variant="outline"
                     className="text-lg"
                   >
-                    Explore Training
+                    {t('exploreTraining')}
                   </Button>
                 </>
               )}
@@ -179,9 +180,9 @@ const Index = () => {
       {/* AI Agents Section */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="text-center space-y-4 mb-16">
-          <h2 className="text-4xl font-bold">AI-Powered Agents</h2>
+          <h2 className="text-4xl font-bold">{t('aiPoweredAgents')}</h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Five specialized AI agents designed to streamline your ISO compliance journey
+            {t('fiveSpecializedAgents')}
           </p>
         </div>
 
@@ -222,7 +223,7 @@ const Index = () => {
                   className="w-full group-hover:bg-primary-dark transition-colors"
                   variant="outline"
                 >
-                  Explore {agent.name}
+                  {t('explore')} {agent.name}
                 </Button>
               </CardContent>
             </Card>
@@ -234,9 +235,9 @@ const Index = () => {
       <div className="bg-muted/30 py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center space-y-4 mb-16">
-            <h2 className="text-4xl font-bold">Why Choose CIVA?</h2>
+            <h2 className="text-4xl font-bold">{t('whyChooseCIVA')}</h2>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Built for modern organizations seeking efficient ISO compliance
+              {t('builtForModernOrganizations')}
             </p>
           </div>
 
@@ -246,9 +247,9 @@ const Index = () => {
                 <div className="w-16 h-16 bg-gradient-primary rounded-full flex items-center justify-center mx-auto mb-4">
                   <Shield className="w-8 h-8 text-primary-foreground" />
                 </div>
-                <h3 className="text-xl font-semibold mb-3">AI-Powered Intelligence</h3>
+                <h3 className="text-xl font-semibold mb-3">{t('aiPoweredIntelligence')}</h3>
                 <p className="text-muted-foreground">
-                  Advanced AI agents that understand ISO standards and provide intelligent recommendations
+                  {t('advancedAIAgents')}
                 </p>
               </CardContent>
             </Card>
@@ -258,9 +259,9 @@ const Index = () => {
                 <div className="w-16 h-16 bg-gradient-primary rounded-full flex items-center justify-center mx-auto mb-4">
                   <FileText className="w-8 h-8 text-primary-foreground" />
                 </div>
-                <h3 className="text-xl font-semibold mb-3">Comprehensive Documentation</h3>
+                <h3 className="text-xl font-semibold mb-3">{t('comprehensiveDocumentation')}</h3>
                 <p className="text-muted-foreground">
-                  Generate, manage, and maintain all your ISO documentation in one centralized platform
+                  {t('generateManageMaintain')}
                 </p>
               </CardContent>
             </Card>
@@ -270,9 +271,9 @@ const Index = () => {
                 <div className="w-16 h-16 bg-gradient-primary rounded-full flex items-center justify-center mx-auto mb-4">
                   <GraduationCap className="w-8 h-8 text-primary-foreground" />
                 </div>
-                <h3 className="text-xl font-semibold mb-3">Continuous Learning</h3>
+                <h3 className="text-xl font-semibold mb-3">{t('continuousLearning')}</h3>
                 <p className="text-muted-foreground">
-                  Stay updated with the latest standards through our comprehensive training modules
+                  {t('stayUpdatedLatestStandards')}
                 </p>
               </CardContent>
             </Card>
@@ -284,9 +285,9 @@ const Index = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
         <Card className="shadow-strong bg-gradient-hero text-primary-foreground">
           <CardContent className="p-12 text-center">
-            <h2 className="text-4xl font-bold mb-4">Ready to Transform Your ISO Compliance?</h2>
+            <h2 className="text-4xl font-bold mb-4">{t('readyToTransform')}</h2>
             <p className="text-xl mb-8 opacity-90">
-              Join thousands of organizations already using CIVA for their ISO management
+              {t('joinThousandsOrganizations')}
             </p>
             <Button 
               onClick={() => navigate("/iso-standard")} 
@@ -294,7 +295,7 @@ const Index = () => {
               variant="secondary"
               className="text-lg"
             >
-              Start Your Journey
+              {t('startYourJourney')}
               <ArrowRight className="w-5 h-5 ml-2" />
             </Button>
           </CardContent>

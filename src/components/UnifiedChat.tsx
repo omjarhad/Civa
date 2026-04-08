@@ -1,15 +1,27 @@
-import React, { useState } from "react"
+import React, { useState, useEffect } from 'react'
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Send, Bot, User, Trash2, MessageSquare, Plus, X, Pencil, Save } from "lucide-react"
+import { Textarea } from "@/components/ui/textarea"
+import { Loader2, FileText, Download, Save, Sparkles, Send, History, Archive, BookTemplate, ChevronDown, ChevronUp, Plus, MessageSquare, Edit, Trash2, Bot, User, Pencil, X } from 'lucide-react'
 import { useToast } from "@/hooks/use-toast"
+import { useLanguage } from "@/hooks/useLanguage"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { useDocuments } from "@/hooks/useDocuments"
 import { useAIDocumentGenerator } from "@/hooks/useAIDocumentGenerator"
+import { useLoadingMessage } from "@/hooks/useLoadingMessage"
+import { Progress } from "@/components/ui/progress"
 import { Document, Paragraph, TextRun, HeadingLevel, Packer } from 'docx'
 import { saveAs } from 'file-saver'
 
@@ -48,29 +60,27 @@ const isoStandardOptions = [
 ]
 
 const agentResponseGenerators = {
-  'iso-standard': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>): Promise<string> => {
-    // Import the AI document generator
-    const { aiDocumentGenerator } = await import('@/services/aiDocumentGenerator')
+  'iso-standard': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>, language?: string): Promise<string> => {
+    // Use the FastAPI backend for chat
+    const { apiClient } = await import('@/services/api')
     
     try {
-      // Use the AI service to generate responses for all queries
-      const response = await aiDocumentGenerator.generateGenericResponse(message)
-      return response
+      // Call the backend chat API with language support
+      const result = await apiClient.sendChatMessage({
+        message: message,
+        conversationHistory: [],
+        context: 'ISO Standards consultation',
+        language: language || 'en'  // Pass the user's language
+      })
+      // Extract the response text from the API response
+      return result.response || result
     } catch (error) {
-      console.error('Error generating AI response:', error)
-      
-      // Check if API key is configured
-      const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
-      if (!apiKey || apiKey === '' || apiKey === 'your_openai_api_key_here') {
-        throw new Error('OpenAI API key not configured. Please set VITE_OPENAI_API_KEY in your environment variables.')
-      }
-      
-      // Re-throw other errors to be handled by the UI
-      throw error
+      console.error('Error generating chat response:', error)
+      throw new Error('Failed to generate response. Please ensure the backend server is running.')
     }
   },
 
-  'document-first': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>): Promise<string> => {
+  'document-first': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>, language?: string): Promise<string> => {
     try {
       // Use specialized document specialist AI for comprehensive, ChatGPT-quality responses
       const { aiDocumentGenerator } = await import('@/services/aiDocumentGenerator')
@@ -132,27 +142,39 @@ const agentResponseGenerators = {
     }
   },
 
-  'audit': async (message: string): Promise<string> => {
+  'audit': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>, language?: string): Promise<string> => {
     try {
-      const { aiDocumentGenerator } = await import('@/services/aiDocumentGenerator')
-      return await aiDocumentGenerator.generateGenericResponse(message)
+      const { apiClient } = await import('@/services/api')
+      const result = await apiClient.sendChatMessage({
+        message: message,
+        conversationHistory: [],
+        context: 'Audit preparation and compliance',
+        language: language || 'en'
+      })
+      return result.response || result
     } catch (error) {
       console.error('Error generating audit response:', error)
-      throw error
+      throw new Error('Failed to generate response. Please ensure the backend server is running.')
     }
   },
 
-  'training': async (message: string): Promise<string> => {
+  'training': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>, language?: string): Promise<string> => {
     try {
-      const { aiDocumentGenerator } = await import('@/services/aiDocumentGenerator')
-      return await aiDocumentGenerator.generateTrainingResponse(message)
+      const { apiClient } = await import('@/services/api')
+      const result = await apiClient.sendChatMessage({
+        message: message,
+        conversationHistory: [],
+        context: 'ISO training and education',
+        language: language || 'en'
+      })
+      return result.response || result
     } catch (error) {
       console.error('Error generating training response:', error)
-      throw error
+      throw new Error('Failed to generate response. Please ensure the backend server is running.')
     }
   },
 
-  'vault': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>): Promise<string> => {
+  'vault': async (message: string, documents?: any[], getDocumentContent?: (doc: any) => Promise<string>, generateAIDocument?: (request: string) => Promise<string>, language?: string): Promise<string> => {
     const query = message.toLowerCase()
     
     // If no documents are available
@@ -506,13 +528,59 @@ export function UnifiedChat({
   documents = []
 }: UnifiedChatProps) {
   const { toast } = useToast()
+  const { currentLanguage, t } = useLanguage()
   const { saveGeneratedDocument, getDocumentContent } = useDocuments()
-  const [chatSessions, setChatSessions] = useLocalStorage<ChatSession[]>(`${agentType}-chat-sessions`, [])
-  const [activeSessionId, setActiveSessionId] = useLocalStorage<string>(`${agentType}-active-session`, '')
+  const [chatSessions, setChatSessions] = useLocalStorage<ChatSession[]>(`chat-sessions-${agentType}`, [])
+  const [activeSessionId, setActiveSessionId] = useLocalStorage<string | null>(`active-session-${agentType}`, null)
   const [input, setInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
+  const [deleteConfirmSession, setDeleteConfirmSession] = useState<string | null>(null)
+
+  // Dynamic loading messages based on agent type
+  const getLoadingMessages = () => {
+    switch (agentType) {
+      case 'audit':
+        return [
+          "Thinking...",
+          "Analyzing audit requirements...",
+          "Preparing audit guidance...",
+          "Almost done! Just a few seconds left...",
+          "Finalizing response..."
+        ]
+      case 'document':
+        return [
+          "Thinking...",
+          "Analyzing document requirements...",
+          "Creating document structure...",
+          "Writing content...",
+          "Almost done! Just a few seconds left...",
+          "Finalizing your document..."
+        ]
+      case 'iso':
+        return [
+          "Thinking...",
+          "Analyzing ISO standard requirements...",
+          "Preparing compliance guidance...",
+          "Almost done! Just a few seconds left...",
+          "Finalizing response..."
+        ]
+      default:
+        return [
+          "Thinking...",
+          "Processing your request...",
+          "Almost done! Just a few seconds left...",
+          "Finalizing response..."
+        ]
+    }
+  }
+
+  const { currentMessage: chatMessage, progress: chatProgress, reset: resetChatMessage, complete: completeChatMessage } = useLoadingMessage({
+    messages: getLoadingMessages(),
+    interval: 2000,
+    showProgress: true
+  })
 
   // AI Document generator function
   const generateAIDocument = async (request: string): Promise<string> => {
@@ -577,31 +645,44 @@ export function UnifiedChat({
   // Get active session
   const activeSession = chatSessions.find(session => session.id === activeSessionId)
 
-  // If no active session and we have sessions, activate the first one
+  // Initialize with first session or create one if none exist
   React.useEffect(() => {
-    if (!activeSessionId && chatSessions.length > 0) {
+    if (chatSessions.length === 0) {
+      // Create initial session
+      const initialSession: ChatSession = {
+        id: `session-${Date.now()}`,
+        name: 'Untitled',
+        messages: [],
+        createdAt: new Date(),
+        lastActive: new Date()
+      }
+      setChatSessions([initialSession])
+      setActiveSessionId(initialSession.id)
+    } else if (!activeSessionId && chatSessions.length > 0) {
       setActiveSessionId(chatSessions[0].id)
     }
-  }, [chatSessions, activeSessionId, setActiveSessionId])
+  }, [chatSessions.length, activeSessionId, setChatSessions, setActiveSessionId])
 
   const generateResponse = async (message: string, documents?: any[]): Promise<string> => {
     const generator = agentResponseGenerators[agentType]
+    const fallbackMessage = t('askMeAnything')
+    
     if (agentType === 'vault') {
-      return generator ? await generator(message, documents, getDocumentContent) : "I'm here to help with your questions. Please ask me anything!"
+      return generator ? await generator(message, documents, getDocumentContent, undefined, currentLanguage) : fallbackMessage
     }
     if (agentType === 'document-first') {
-      return generator ? await generator(message, documents, getDocumentContent, generateAIDocument) : "I'm here to help with your questions. Please ask me anything!"
+      return generator ? await generator(message, documents, getDocumentContent, generateAIDocument, currentLanguage) : fallbackMessage
     }
     if (agentType === 'iso-standard') {
-      return generator ? await generator(message, documents, getDocumentContent, generateAIDocument) : "I'm here to help with your questions. Please ask me anything!"
+      return generator ? await generator(message, documents, getDocumentContent, undefined, currentLanguage) : fallbackMessage
     }
     if (agentType === 'audit') {
-      return generator ? await generator(message) : "I'm here to help with your questions. Please ask me anything!"
+      return generator ? await generator(message, undefined, undefined, undefined, currentLanguage) : fallbackMessage
     }
     if (agentType === 'training') {
-      return generator ? await generator(message) : "I'm here to help with your questions. Please ask me anything!"
+      return generator ? await generator(message, undefined, undefined, undefined, currentLanguage) : fallbackMessage
     }
-    return generator ? generator(message) : "I'm here to help with your questions. Please ask me anything!"
+    return generator ? generator(message, undefined, undefined, undefined, currentLanguage) : fallbackMessage
   }
 
   const sendMessage = async () => {
@@ -629,14 +710,20 @@ export function UnifiedChat({
     const messageToProcess = input.trim()
     setInput("")
     setIsLoading(true)
+    resetChatMessage()
 
     // Add both user message and AI response in one state update to prevent race conditions
     setTimeout(async () => {
       try {
         const aiResponse = await generateResponse(messageToProcess, documents)
+        completeChatMessage()
+        
+        // Ensure response is a string
+        const responseContent = typeof aiResponse === 'string' ? aiResponse : JSON.stringify(aiResponse)
+        
         const assistantMessage: ChatMessage = {
           id: `msg-${Date.now() + 1}`,
-          content: aiResponse,
+          content: responseContent,
           type: 'assistant',
           timestamp: new Date()
         }
@@ -686,22 +773,29 @@ export function UnifiedChat({
     }, 1000)
   }
 
+  const confirmDeleteSession = (sessionId: string) => {
+    if (chatSessions.length <= 1) {
+      toast({
+        title: "Cannot Delete",
+        description: "You must have at least one chat session",
+        variant: "destructive"
+      })
+      return
+    }
+    setDeleteConfirmSession(sessionId)
+  }
+
   const deleteSession = (sessionId: string) => {
     setChatSessions(prev => {
-      const filtered = prev.filter(session => session.id !== sessionId)
-      
-      // If we're deleting the active session, switch to another one
-      if (sessionId === activeSessionId) {
-        if (filtered.length > 0) {
-          setActiveSessionId(filtered[0].id)
-        } else {
-          setActiveSessionId('')
-        }
+      const filtered = prev.filter(s => s.id !== sessionId)
+      // If we deleted the active session, switch to the first remaining one
+      if (activeSessionId === sessionId && filtered.length > 0) {
+        setActiveSessionId(filtered[0].id)
       }
-      
       return filtered
     })
 
+    setDeleteConfirmSession(null)
     toast({
       title: "Chat Deleted",
       description: "Chat session has been removed",
@@ -723,137 +817,188 @@ export function UnifiedChat({
     })
   }
 
+  // Don't render until we have sessions initialized
   if (chatSessions.length === 0) {
-    // Start with a blank chat like ChatGPT
-    createNewChatSession()
-  }
-
-  return (
-    <div className={`space-y-6 ${className}`}>
-      {/* Agent Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 ${agentColor} rounded-lg flex items-center justify-center`}>
-            <AgentIcon className="w-5 h-5 text-white" />
+    return (
+      <div className={`flex h-screen ${className}`}>
+        <div className="w-64 bg-muted/20 border-r flex flex-col">
+          <div className="p-4 border-b">
+            <div className="flex items-center gap-3">
+              <div className={`w-8 h-8 ${agentColor} rounded-lg flex items-center justify-center`}>
+                <AgentIcon className="w-4 h-4 text-white" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-foreground truncate">{agentName}</h2>
+                <p className="text-xs text-muted-foreground truncate">Loading...</p>
+              </div>
+            </div>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">{agentName}</h1>
-            <p className="text-muted-foreground">{agentDescription}</p>
+        </div>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center text-muted-foreground">
+            <Bot className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+            <p className="text-lg font-medium mb-2">Initializing Chat...</p>
           </div>
         </div>
       </div>
+    )
+  }
 
-      {/* Chat Interface with Tabs */}
-      <Card className="shadow-medium">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-primary" />
-              <CardTitle className="text-lg">Chat with {agentName}</CardTitle>
+  return (
+    <div className={`flex h-screen ${className}`}>
+      {/* ChatGPT-style Vertical Sidebar */}
+      <div className="w-64 bg-muted/20 border-r flex flex-col">
+        {/* Agent Header */}
+        <div className="p-4 border-b">
+          <div className="flex items-center gap-3">
+            <div className={`w-8 h-8 ${agentColor} rounded-lg flex items-center justify-center`}>
+              <AgentIcon className="w-4 h-4 text-white" />
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="flex items-center gap-2"
-                onClick={() => createNewChatSession()}
-              >
-                <Plus className="w-4 h-4" />
-                New Chat
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={clearActiveSession}
-                className="flex items-center gap-2"
-                disabled={!activeSession}
-              >
-                <Trash2 className="w-4 h-4" />
-                Clear
-              </Button>
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-foreground truncate">{agentName}</h2>
+              <p className="text-xs text-muted-foreground truncate">{agentDescription}</p>
             </div>
           </div>
-        </CardHeader>
+        </div>
 
-        {/* Chat Tabs */}
-        <div className="px-6">
-          <Tabs value={activeSessionId} onValueChange={setActiveSessionId}>
-            <div className="flex items-center justify-between border-b">
-              <TabsList className="h-auto p-1 bg-transparent">
-                <div className="flex items-center gap-1 max-w-full overflow-x-auto">
-                  {chatSessions.map((session) => (
-                    <div key={session.id} className="flex items-center group">
-                      <TabsTrigger
-                        value={session.id}
-                        className="px-3 py-2 text-sm flex items-center gap-2 min-w-0 data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                      >
-                        {editingSessionId === session.id ? (
-                          <Input
-                            autoFocus
-                            value={editingName}
-                            onChange={(e) => setEditingName(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') { e.preventDefault(); commitEditingSessionName() }
-                              if (e.key === 'Escape') { e.preventDefault(); cancelEditingSessionName() }
-                            }}
-                            onBlur={commitEditingSessionName}
-                            className="h-7 px-2 py-0 text-xs w-[120px]"
-                          />
-                        ) : (
-                          <span
-                            className="truncate max-w-[120px]"
-                            onDoubleClick={(e) => {
-                              e.stopPropagation()
-                              startEditingSessionName(session.id, session.name)
-                            }}
-                          >
-                            {session.name}
-                          </span>
-                        )}
-                        {editingSessionId !== session.id && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className={`w-4 h-4 p-0 opacity-0 group-hover:opacity-100 ml-1 ${session.name === 'Untitled' ? 'opacity-100' : ''}`}
-                            onClick={(e) => { e.stopPropagation(); startEditingSessionName(session.id, session.name) }}
-                            title="Rename"
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-4 h-4 p-0 opacity-0 group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground ml-1"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            deleteSession(session.id)
-                          }}
-                        >
-                          <X className="w-3 h-3" />
-                        </Button>
-                      </TabsTrigger>
-                    </div>
-                  ))}
-                </div>
-              </TabsList>
-            </div>
+        {/* New Chat Button */}
+        <div className="p-3 border-b">
+          <Button
+            variant="outline"
+            className="w-full justify-start gap-2 text-sm"
+            onClick={() => createNewChatSession()}
+          >
+            <Plus className="w-4 h-4" />
+            New Chat
+          </Button>
+        </div>
 
-            {/* Tab Content */}
+        {/* Chat Sessions List */}
+        <div className="flex-1 overflow-y-auto scrollbar-hide">
+          <div className="p-2 space-y-1">
             {chatSessions.map((session) => (
-              <TabsContent key={session.id} value={session.id} className="mt-0">
-                <CardContent className="space-y-4 pt-4">
-                  {/* Messages */}
-                  <div className="h-96 overflow-y-auto space-y-4 p-4 border rounded-lg bg-muted/20">
-                    {session.messages.length === 0 ? (
-                      <div className="text-center text-muted-foreground py-12">
-                        <Bot className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
-                        <p className="text-lg font-medium mb-2">Start a conversation</p>
-                        <p className="text-sm">Ask about {session.name} or any ISO topic!</p>
-                      </div>
-                    ) : (
-                      session.messages.map((message) => (
+              <div
+                key={session.id}
+                className={`group relative flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all duration-200 ${
+                  activeSessionId === session.id
+                    ? 'bg-primary/10 border border-primary/20 text-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-background/50'
+                }`}
+                onClick={() => setActiveSessionId(session.id)}
+              >
+                {/* Chat Icon */}
+                <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                
+                {/* Session Name */}
+                <div className="flex-1 min-w-0">
+                  {editingSessionId === session.id ? (
+                    <Input
+                      autoFocus
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') { e.preventDefault(); commitEditingSessionName() }
+                        if (e.key === 'Escape') { e.preventDefault(); cancelEditingSessionName() }
+                      }}
+                      onBlur={commitEditingSessionName}
+                      className="h-6 px-2 py-0 text-xs bg-transparent border-none focus:ring-1 focus:ring-primary"
+                    />
+                  ) : (
+                    <span
+                      className="text-sm truncate block"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation()
+                        startEditingSessionName(session.id, session.name)
+                      }}
+                      title={session.name}
+                    >
+                      {session.name}
+                    </span>
+                  )}
+                  
+                  {/* Message count */}
+                  <div className="text-xs text-muted-foreground">
+                    {session.messages.length} messages
+                  </div>
+                </div>
+                
+                {/* Action Buttons */}
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {editingSessionId !== session.id && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-6 h-6 p-0 hover:bg-muted"
+                      onClick={(e) => { e.stopPropagation(); startEditingSessionName(session.id, session.name) }}
+                      title="Rename"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 w-6 p-0 text-destructive hover:text-destructive"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      confirmDeleteSession(session.id)
+                    }}
+                    title="Delete chat"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Sidebar Footer */}
+        <div className="p-3 border-t">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clearActiveSession}
+            className="w-full justify-start gap-2 text-sm text-muted-foreground hover:text-foreground"
+            disabled={!activeSession}
+            title="Clear current chat"
+          >
+            <Trash2 className="w-4 h-4" />
+            Clear Chat
+          </Button>
+        </div>
+      </div>
+
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col">
+        {/* Chat Header */}
+        <div className="p-4 border-b bg-background">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-5 h-5 text-primary" />
+            <h1 className="text-lg font-semibold">Chat with {agentName}</h1>
+            {activeSession && (
+              <Badge variant="secondary" className="text-xs">
+                {activeSession.name}
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {/* Chat Content */}
+        <div className="flex-1 overflow-hidden">
+          {activeSession ? (
+            <div className="h-full flex flex-col p-6 space-y-4">
+              {/* Messages */}
+              <div className="flex-1 overflow-y-auto space-y-4 p-4 border rounded-lg bg-muted/20">
+                {activeSession.messages.length === 0 ? (
+                  <div className="text-center text-muted-foreground py-12">
+                    <Bot className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+                    <p className="text-lg font-medium mb-2">Start a conversation</p>
+                    <p className="text-sm">Ask about {activeSession.name} or any ISO topic!</p>
+                  </div>
+                ) : (
+                  activeSession.messages.map((message) => (
                         <div
                           key={message.id}
                           className={`flex gap-3 ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -874,7 +1019,7 @@ export function UnifiedChat({
                                 : 'bg-background border text-foreground'
                             }`}>
                               <div className="text-sm leading-relaxed space-y-1 max-h-96 overflow-y-auto">
-                                {message.content.split('\n').map((line, index) => {
+                                {String(message.content || '').split('\n').map((line, index) => {
                                   // Handle empty lines
                                   if (!line.trim()) {
                                     return <div key={index} className="h-2"></div>
@@ -972,14 +1117,14 @@ export function UnifiedChat({
                                   return <div key={index} className="mb-1">{line}</div>
                                 })}
                               </div>
-                              {message.type === 'assistant' && message.content?.includes('I\'ve created your') && (
+                              {message.type === 'assistant' && String(message.content || '').includes('I\'ve created your') && (
                                 <div className="mt-3 flex gap-2">
                                   <button
                                     className="text-sm bg-primary text-primary-foreground px-3 py-2 rounded-md hover:bg-primary/90 inline-flex items-center gap-2"
                                     onClick={async () => {
                                       try {
                                         // Extract document content (skip the intro line)
-                                        const lines = message.content.split('\n')
+                                        const lines = String(message.content || '').split('\n')
                                         const contentStart = lines.findIndex(line => line.includes('**') && line.includes('Document'))
                                         const documentContent = lines.slice(contentStart).join('\n')
                                         
@@ -1112,54 +1257,85 @@ export function UnifiedChat({
                       ))
                     )}
                     
-                    {isLoading && activeSessionId === session.id && (
-                      <div className="flex gap-3">
-                        <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
-                          <Bot className="w-4 h-4 text-muted-foreground" />
-                        </div>
-                        <div className="bg-background border rounded-lg p-4">
-                          <div className="flex gap-1">
-                            <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce"></div>
-                            <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                            <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Input - only show for active session */}
-                  {activeSessionId === session.id && (
-                    <div className="flex gap-2">
-                      <Textarea
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        placeholder={`Ask about ${session.name}...`}
-                        className="min-h-[60px] resize-none flex-1"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault()
-                            sendMessage()
-                          }
-                        }}
-                        disabled={isLoading}
-                      />
-                      <Button 
-                        onClick={sendMessage} 
-                        disabled={!input.trim() || isLoading}
-                        size="icon"
-                        className="shrink-0 h-[60px] w-[60px]"
-                      >
-                        <Send className="w-5 h-5" />
-                      </Button>
+                
+                {isLoading && (
+                  <div className="flex gap-3">
+                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+                      <Bot className="w-4 h-4 text-muted-foreground animate-pulse" />
                     </div>
-                  )}
-                </CardContent>
-              </TabsContent>
-            ))}
-          </Tabs>
+                    <div className="bg-background border rounded-lg p-4 flex-1 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        <p className="text-sm font-medium">{chatMessage}</p>
+                      </div>
+                      <Progress value={chatProgress} className="h-1.5" />
+                      <p className="text-xs text-muted-foreground">
+                        {chatProgress < 30 ? "Processing your request..." : 
+                         chatProgress < 70 ? "Generating response..." : 
+                         "Almost done! Just a few seconds left..."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Input */}
+              <div className="flex gap-2">
+                <Textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={`Ask about ${activeSession.name}...`}
+                  className="min-h-[60px] resize-none flex-1"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      sendMessage()
+                    }
+                  }}
+                  disabled={isLoading}
+                />
+                <Button 
+                  onClick={sendMessage} 
+                  disabled={!input.trim() || isLoading}
+                  size="icon"
+                  className="shrink-0 h-[60px] w-[60px]"
+                >
+                  <Send className="w-5 h-5" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="h-full flex items-center justify-center">
+              <div className="text-center text-muted-foreground">
+                <Bot className="w-12 h-12 mx-auto mb-4 text-muted-foreground/50" />
+                <p className="text-lg font-medium mb-2">No Active Chat</p>
+                <p className="text-sm">Select a chat from the sidebar or create a new one</p>
+              </div>
+            </div>
+          )}
         </div>
-      </Card>
+      </div>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteConfirmSession !== null} onOpenChange={() => setDeleteConfirmSession(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Chat Session</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this chat session? This action cannot be undone and all messages in this chat will be permanently lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={() => deleteConfirmSession && deleteSession(deleteConfirmSession)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

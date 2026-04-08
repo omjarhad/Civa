@@ -1,4 +1,5 @@
 import { OpenAI } from 'openai';
+import { getLanguageNameForAI } from '@/hooks/useLanguage';
 
 // Initialize OpenAI client (you'll need to add your API key to environment variables)
 const openai = new OpenAI({
@@ -18,6 +19,7 @@ export interface DocumentRequest {
   targetAudience?: string;
   complexity?: 'basic' | 'intermediate' | 'advanced';
   customFields?: Record<string, any>;
+  language?: string; // Add language support
 }
 
 export interface GeneratedDocument {
@@ -57,6 +59,50 @@ class AIDocumentGenerator {
     return industryContexts[industry?.toLowerCase() || ''] || 'industry best practices, regulatory compliance, operational efficiency';
   }
 
+  private getISOStandardInfo(topic: string): string | null {
+    // Try to match the topic with ISO standard codes
+    const isoCode = topic.trim();
+    
+    // Import allStandards dynamically or use a simplified lookup
+    // For now, we'll create a lookup based on common ISO standards
+    const isoStandardsInfo: Record<string, string> = {
+      'ISO 9001': 'ISO 9001:2015 - Quality Management Systems. Specifies requirements for a Quality Management System (QMS) to ensure consistent product/service quality, enhance customer satisfaction, and support continual improvement. Key areas: context analysis, leadership commitment, risk-based thinking, process approach, customer focus, planning, support, operation, performance evaluation, and improvement.',
+      'ISO 9001:2015': 'ISO 9001:2015 - Quality Management Systems. Specifies requirements for a Quality Management System (QMS) to ensure consistent product/service quality, enhance customer satisfaction, and support continual improvement. Key areas: context analysis, leadership commitment, risk-based thinking, process approach, customer focus, planning, support, operation, performance evaluation, and improvement.',
+      'ISO 14001': 'ISO 14001:2015 - Environmental Management Systems. Sets out criteria for an Environmental Management System (EMS) to help organizations minimize their environmental impact, comply with regulations, and improve environmental performance. Key areas: environmental policy, planning, implementation, operation, performance evaluation, and improvement.',
+      'ISO 14001:2015': 'ISO 14001:2015 - Environmental Management Systems. Sets out criteria for an Environmental Management System (EMS) to help organizations minimize their environmental impact, comply with regulations, and improve environmental performance. Key areas: environmental policy, planning, implementation, operation, performance evaluation, and improvement.',
+      'ISO 27001': 'ISO 27001:2022 - Information Security Management Systems. Specifies requirements for an Information Security Management System (ISMS) to protect sensitive data and manage information security risks. Key areas: risk assessment, security controls, incident management, continuous monitoring, access control, cryptography, and compliance.',
+      'ISO 27001:2022': 'ISO 27001:2022 - Information Security Management Systems. Specifies requirements for an Information Security Management System (ISMS) to protect sensitive data and manage information security risks. Key areas: risk assessment, security controls, incident management, continuous monitoring, access control, cryptography, and compliance.',
+      'ISO 45001': 'ISO 45001:2018 - Occupational Health & Safety Management Systems. Defines an Occupational Health and Safety Management System (OHSMS) to improve employee safety, reduce workplace risks, and create better working conditions. Key areas: hazard identification, risk assessment, legal compliance, worker participation, emergency preparedness, and continual improvement.',
+      'ISO 45001:2018': 'ISO 45001:2018 - Occupational Health & Safety Management Systems. Defines an Occupational Health and Safety Management System (OHSMS) to improve employee safety, reduce workplace risks, and create better working conditions. Key areas: hazard identification, risk assessment, legal compliance, worker participation, emergency preparedness, and continual improvement.',
+      'ISO 50001': 'ISO 50001 - Energy Management Systems. Specifies requirements for an Energy Management System (EnMS) to improve energy efficiency and reduce energy costs and environmental impact. Key areas: energy planning, implementation, monitoring, measurement, and continual improvement.',
+      'ISO 31000': 'ISO 31000:2009 - Risk Management Guidelines. Provides principles and guidelines for risk management, helping organizations identify, assess, and mitigate risks to improve governance and resilience. Key areas: risk identification, risk analysis, risk evaluation, risk treatment, and risk monitoring.',
+      'ISO 22301': 'ISO 22301:2012 - Business Continuity Management Systems. Specifies requirements for a Business Continuity Management System (BCMS) to ensure continued operations during disruptive incidents. Key areas: business impact analysis, risk assessment, continuity planning, testing, and continual improvement.',
+      'ISO 22000': 'ISO 22000:2018 - Food Safety Management Systems. Specifies requirements for a Food Safety Management System (FSMS) to ensure food is safe throughout the supply chain, from farm to fork. Key areas: prerequisite programs, HACCP principles, food safety hazards, traceability, and emergency preparedness.',
+    };
+    
+    // Try exact match first
+    if (isoStandardsInfo[isoCode]) {
+      return isoStandardsInfo[isoCode];
+    }
+    
+    // Try case-insensitive match
+    const isoCodeLower = isoCode.toLowerCase();
+    for (const [key, value] of Object.entries(isoStandardsInfo)) {
+      if (key.toLowerCase() === isoCodeLower) {
+        return value;
+      }
+    }
+    
+    // Try partial match (e.g., "ISO 9001" matches "ISO 9001:2015")
+    for (const [key, value] of Object.entries(isoStandardsInfo)) {
+      if (isoCodeLower.includes(key.toLowerCase()) || key.toLowerCase().includes(isoCodeLower)) {
+        return value;
+      }
+    }
+    
+    return null;
+  }
+
   private getStandardRequirements(standard?: string): string {
     const standardRequirements: Record<string, string> = {
       'iso-9001': 'quality management system requirements including context analysis, leadership commitment, risk-based thinking, process approach, customer focus, and continual improvement',
@@ -88,7 +134,7 @@ class AIDocumentGenerator {
     
     try {
       const response = await openai.chat.completions.create({
-        model: 'gpt-4o',
+        model: 'gpt-4o-mini',
         messages: [
           {
             role: 'system',
@@ -99,16 +145,84 @@ class AIDocumentGenerator {
             content: prompt
           }
         ],
-        max_tokens: isDocumentSpecialist ? 2000 : 2500, // Higher tokens for ChatGPT-quality comprehensive responses
-        temperature: isDocumentSpecialist ? 0.8 : 0.7, // Slightly higher creativity for document specialist
-        presence_penalty: 0.6, // Moderate penalty to allow comprehensive coverage
-        frequency_penalty: 0.7, // Balanced penalty to promote diverse language
-        top_p: 0.9 // Balanced nucleus sampling
+        max_tokens: isDocumentSpecialist ? 4000 : 5000, // Increased tokens for more comprehensive and detailed responses
+        temperature: isDocumentSpecialist ? 0.95 : 0.9, // Higher creativity for more innovative and detailed content
+        presence_penalty: 0.3, // Lower penalty to encourage more comprehensive coverage and more points
+        frequency_penalty: 0.4, // Lower penalty to allow more diverse and detailed language
+        top_p: 0.95 // Higher value for more creative and varied responses
       });
 
       return response.choices[0]?.message?.content || '';
     } catch (error) {
       console.error('OpenAI API error:', error);
+      
+      // Check for specific error types
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      if (errorMessage.includes('401') || errorMessage.includes('Invalid API key')) {
+        throw new Error('Invalid OpenAI API key. Please check your VITE_OPENAI_API_KEY configuration.');
+      } else if (errorMessage.includes('429') || errorMessage.includes('rate limit')) {
+        throw new Error('OpenAI API rate limit exceeded. Please try again later.');
+      } else if (errorMessage.includes('quota')) {
+        throw new Error('OpenAI API quota exceeded. Please check your billing settings.');
+      }
+      
+      // For other errors, re-throw to be handled by calling function
+      throw error;
+    }
+  }
+
+  private async callOpenAIForQuiz(prompt: string, systemPrompt: string): Promise<string> {
+    const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
+    
+    // Check if API key is available
+    if (!apiKey || apiKey === '' || apiKey === 'your_openai_api_key_here') {
+      throw new Error('OpenAI API key not configured. Please set VITE_OPENAI_API_KEY in your environment variables.');
+    }
+    
+    try {
+      const response = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          {
+            role: 'system',
+            content: systemPrompt
+          },
+          {
+            role: 'user',
+            content: prompt
+          }
+        ],
+        response_format: { type: 'json_object' }, // Force JSON output
+        max_tokens: 3000,
+        temperature: 0.7, // Lower temperature for more consistent JSON output
+        presence_penalty: 0.2,
+        frequency_penalty: 0.3,
+        top_p: 0.9
+      });
+
+      const content = response.choices[0]?.message?.content || '';
+      
+      // If using json_object format, the response should be a JSON object, but we need an array
+      // Try to extract the array from the object if needed
+      if (content.trim().startsWith('{')) {
+        try {
+          const parsed = JSON.parse(content);
+          // If it's an object with a questions or data property, extract it
+          if (parsed.questions && Array.isArray(parsed.questions)) {
+            return JSON.stringify(parsed.questions);
+          } else if (parsed.data && Array.isArray(parsed.data)) {
+            return JSON.stringify(parsed.data);
+          } else if (Array.isArray(parsed)) {
+            return JSON.stringify(parsed);
+          }
+        } catch (e) {
+          // If parsing fails, return as is and let the main parser handle it
+        }
+      }
+      
+      return content;
+    } catch (error) {
+      console.error('OpenAI API error for quiz:', error);
       
       // Check for specific error types
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -173,9 +287,11 @@ This is a fallback template. With proper API configuration, this would be replac
   }
 
   private buildSystemPrompt(request: DocumentRequest): string {
-    const { format, industry, standard, complexity, targetAudience } = request;
+    const { format, industry, standard, complexity, targetAudience, language } = request;
     
-    const basePrompt = `You are a senior GRC (Governance, Risk, and Compliance) consultant and document specialist with 15+ years of experience in enterprise risk management, regulatory compliance, and corporate governance. You have deep expertise in implementing complex GRC frameworks, leading organizational transformations, and creating strategic documentation that drives business value.
+    const languageInstruction = language ? `\n\nLANGUAGE REQUIREMENT: Generate all content in ${language}. This includes all text, headings, procedures, examples, and explanations. Ensure proper grammar, terminology, and cultural context for ${language} speakers.` : '';
+
+    const basePrompt = `You are a senior GRC (Governance, Risk, and Compliance) consultant and document specialist with 15+ years of experience in enterprise risk management, regulatory compliance, and corporate governance. You have deep expertise in implementing complex GRC frameworks, leading organizational transformations, and creating strategic documentation that drives business value.${languageInstruction}
 
 CRITICAL REQUIREMENTS:
 - Create UNIQUE, ORIGINAL content - never use generic templates or placeholder text
@@ -184,6 +300,10 @@ CRITICAL REQUIREMENTS:
 - Use varied language and structure - avoid repetitive patterns
 - Make every document distinctly different from others
 - Focus on practical implementation rather than theoretical concepts
+- GENERATE COMPREHENSIVE CONTENT: Include multiple detailed points, sub-points, and extensive coverage
+- Be CREATIVE and THOROUGH: Expand on each topic with 5-10 detailed points where applicable
+- Provide extensive bullet points, numbered lists, and detailed explanations
+- Include multiple examples, scenarios, and use cases for each major section
 
 Your documents must be:
 - Immediately implementable in real business environments
@@ -194,14 +314,17 @@ Your documents must be:
 
 CONTENT QUALITY STANDARDS:
 1. NO generic placeholder text or boilerplate content
-2. Include specific step-by-step procedures with realistic details
-3. Use concrete examples relevant to the industry/context
-4. Provide measurable criteria and specific timelines
-5. Include realistic roles, responsibilities, and accountability measures
-6. Reference actual tools, systems, and methodologies where appropriate
-7. Add practical tips, best practices, and lessons learned
-8. Structure content in a logical, easy-to-follow manner
+2. Include specific step-by-step procedures with realistic details (expand with 5-10 detailed steps)
+3. Use concrete examples relevant to the industry/context (provide 3-5 examples per major point)
+4. Provide measurable criteria and specific timelines (include multiple metrics and KPIs)
+5. Include realistic roles, responsibilities, and accountability measures (list 5-8 specific roles)
+6. Reference actual tools, systems, and methodologies where appropriate (mention 3-5 tools per section)
+7. Add practical tips, best practices, and lessons learned (include 5-10 tips per relevant section)
+8. Structure content in a logical, easy-to-follow manner with extensive subsections
 9. Use professional but engaging language throughout
+10. EXPAND EACH SECTION: Provide 8-12 detailed bullet points or numbered items per major section
+11. INCLUDE MULTIPLE SUBSECTIONS: Break down each main section into 3-5 detailed subsections
+12. ADD COMPREHENSIVE COVERAGE: Cover all aspects, edge cases, and variations of each topic
 
 FOR POLICY DOCUMENTS SPECIFICALLY:
 - Start with prominent "POLICY" header
@@ -216,6 +339,7 @@ FOR POLICY DOCUMENTS SPECIFICALLY:
 - Address Compliance and Monitoring with enforcement mechanisms
 - Include Review and Update procedures with specific timelines
 - Provide relevant Contact Information for support
+- End with support contact: Email: support@CARAgrc.com
 - Use the same professional tone and language style as corporate policy documents
 - Each section should provide immediate practical value with specific content`;
 
@@ -282,7 +406,11 @@ Ensure the document includes:
     } = request;
 
     const timestamp = Date.now();
-    const currentDate = new Date().toLocaleDateString();
+    const currentDate = new Date().toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'numeric', 
+      day: 'numeric' 
+    });
 
     let prompt = `CRITICAL: Create a completely UNIQUE and ORIGINAL ${format || 'document'} titled "${topic}" - NO TEMPLATE LANGUAGE or generic content allowed.
 
@@ -342,66 +470,48 @@ This document must be specifically tailored`;
     
     switch (format) {
       case 'policy':
-        prompt += `Create a professionally structured policy document following this exact format:
+        prompt += `Create a professionally structured policy document following this EXACT format from the reference document:
 
-1. DOCUMENT HEADER
-   - Document Type: "POLICY" (large, prominent text)
-   - Generation Date: "Generated on: [current date]"
-   - Document ID: POL-[timestamp]
+**MANDATORY DOCUMENT STRUCTURE:**
 
-2. MAIN TITLE
-   - Clear, descriptive title specific to the policy topic
-   - Include industry/company context if applicable
+1. **POLICY** (large header - use # **POLICY**)
+2. **Generated on:** ${currentDate} (use this exact current date)
+3. **Document Title** (bold, specific title - use ## format)
+4. **Executive Summary** (single paragraph, 3-4 sentences explaining purpose and scope)
+5. **Purpose and Scope** (single paragraph explaining applicability and objectives)
+6. **Definitions** (bullet points with **bold terms** followed by definitions)
+7. **Policy Statement** (single paragraph with organizational commitment)
+8. **Procedures** (main section with subsections - EXPAND WITH 10-15 DETAILED POINTS):
+   - **Preventive Measures** (8-12 bullet points with specific, detailed actions)
+   - **Incident Response Procedures** (10-15 numbered steps with bold titles and detailed explanations)
+   - **Additional Controls** (5-8 additional preventive measures)
+   - **Monitoring and Detection** (6-10 monitoring points)
+9. **Responsibilities** (detailed section with 8-12 specific roles and responsibilities)
+10. **Compliance and Monitoring** (comprehensive section with 10-15 enforcement and monitoring points)
+11. **Review and Updates** (detailed section with 5-8 review schedule points and update procedures)
+12. **Contact Information** (simple contact details)
 
-3. EXECUTIVE SUMMARY
-   - Brief overview of the policy purpose and scope
-   - 2-3 sentences explaining the policy's importance
-   - Connection to business objectives and protection goals
+**EXACT FORMATTING REQUIREMENTS:**
+- Use # **POLICY** for the main header
+- Use ## for section headers (Executive Summary, Purpose and Scope, etc.)
+- Use ### for subsection headers (Preventive Measures, Incident Response Procedures)
+- Use • for bullet points in definitions and preventive measures
+- Use numbered lists (1., 2., 3.) for incident response procedures
+- Use **bold text** for key terms in definitions and procedure titles
+- Keep content concise and professional
+- Each main section should be 1-2 paragraphs maximum
+- No tables or complex formatting - keep it simple and clean
+- Ensure consistent spacing between sections
 
-4. PURPOSE AND SCOPE
-   - Clear statement of policy objectives
-   - Specific applicability (who, what, when, where)
-   - Boundaries and limitations
+**CONTENT STYLE:**
+- Write in clear, professional language
+- Keep paragraphs concise (3-5 sentences each)
+- Use specific, actionable language
+- Include industry-relevant terminology
+- Make content immediately implementable
+- Focus on practical guidance rather than theoretical concepts
 
-5. DEFINITIONS
-   - Key terms used throughout the policy
-   - Industry-specific terminology
-   - Clear, concise definitions
-
-6. POLICY STATEMENT
-   - Core policy commitments and principles
-   - High-level organizational stance
-   - Management commitment statement
-
-7. PROCEDURES
-   - Detailed implementation procedures
-   - Specific subsections for different aspects:
-     * Preventive Measures
-     * Operational Procedures
-     * Response Procedures (if applicable)
-   - Step-by-step guidance with numbered lists
-
-8. RESPONSIBILITIES
-   - Clear role definitions
-   - Specific accountability assignments
-   - Escalation procedures
-
-9. COMPLIANCE AND MONITORING
-   - Mandatory compliance requirements
-   - Monitoring and enforcement mechanisms
-   - Consequences of non-compliance
-
-10. REVIEW AND UPDATES
-    - Review frequency and triggers
-    - Update approval process
-    - Version control procedures
-
-11. CONTACT INFORMATION
-    - Support contact details
-    - Responsible department/person
-    - Additional resources
-
-Ensure each section is substantial with specific, actionable content rather than generic statements.`;
+Ensure the document matches the reference format exactly - simple, clean, and professional.`;
         break;
         
       case 'procedure':
@@ -481,66 +591,200 @@ Ensure each section is substantial with specific, actionable content rather than
 - Abstract concepts without specific implementation details
 - Copy-paste style content that could apply to any organization
 
-✅ MUST INCLUDE:
-- Specific, concrete examples relevant to the ${industry || 'business'} context
-- Real-world implementation details with actual timelines and resources
-- Industry-specific terminology and practices that professionals would recognize
-- Measurable criteria with specific numbers, percentages, or timeframes
-- Practical workflows with specific roles, tools, and decision points
-- Realistic challenges and detailed solutions
-- Actual compliance requirements and audit considerations
-- Specific risk scenarios and mitigation strategies
+✅ MUST INCLUDE (EXPAND EACH WITH 5-10 DETAILED POINTS):
+- Specific, concrete examples relevant to the ${industry || 'business'} context (provide 5-8 examples per section)
+- Real-world implementation details with actual timelines and resources (list 8-12 specific implementation steps)
+- Industry-specific terminology and practices that professionals would recognize (include 10-15 industry terms)
+- Measurable criteria with specific numbers, percentages, or timeframes (provide 5-10 metrics per section)
+- Practical workflows with specific roles, tools, and decision points (detail 6-10 workflow steps)
+- Realistic challenges and detailed solutions (list 5-8 challenges with 3-5 solutions each)
+- Actual compliance requirements and audit considerations (include 8-12 compliance points)
+- Specific risk scenarios and mitigation strategies (detail 5-10 risk scenarios with mitigation plans)
 
-🎯 CONTENT DEPTH REQUIREMENTS:
-- Every section must provide immediate, actionable value
-- Include specific step-by-step procedures with realistic details
-- Provide concrete examples of forms, reports, or documentation
-- Reference actual tools, systems, software, or methodologies
-- Include realistic resource requirements and cost considerations
-- Add specific training requirements and competency assessments
-- Provide detailed monitoring and measurement procedures
+🎯 CONTENT DEPTH REQUIREMENTS (BE COMPREHENSIVE AND CREATIVE):
+- Every section must provide immediate, actionable value with 8-15 detailed points
+- Include specific step-by-step procedures with realistic details (expand to 10-15 steps per procedure)
+- Provide concrete examples of forms, reports, or documentation (include 5-8 examples)
+- Reference actual tools, systems, software, or methodologies (mention 8-12 tools per relevant section)
+- Include realistic resource requirements and cost considerations (detail 5-10 resource items)
+- Add specific training requirements and competency assessments (list 6-10 training points)
+- Provide detailed monitoring and measurement procedures (include 8-12 monitoring points)
+- CREATE EXTENSIVE SUBSECTIONS: Break each main section into 4-6 detailed subsections
+- ADD MULTIPLE BULLET POINTS: Include 10-15 bullet points per major section
+- EXPAND ON EACH TOPIC: Provide comprehensive coverage with multiple angles and perspectives
 
-📝 WRITING STYLE:
+📝 WRITING STYLE (BE CREATIVE AND COMPREHENSIVE):
 - Use varied sentence structure and professional vocabulary
 - Write in active voice with specific, actionable language
 - Include industry jargon and technical terms appropriately
 - Provide specific numbers, dates, and measurable outcomes
 - Create engaging, professional content that reads naturally
+- BE CREATIVE: Think outside the box and include innovative approaches and solutions
+- BE THOROUGH: Cover all aspects, variations, and edge cases of each topic
+- EXPAND GENEROUSLY: Don't be brief - provide extensive detail and multiple perspectives
 
-Generate a document so specific and tailored that it appears to have been written by an expert specifically for this ${industry || 'business'} context and could be implemented immediately without modification.
+🎨 CREATIVITY AND COMPREHENSIVENESS REQUIREMENTS:
+- Generate 2-3x more content than typical documents - be generous with details
+- Include creative solutions, alternative approaches, and innovative methodologies
+- Provide multiple examples, scenarios, and use cases for each concept
+- Add "Additional Considerations" subsections with extra insights
+- Include "Best Practices" and "Lessons Learned" sections with 8-12 points each
+- Create "Common Pitfalls" and "How to Avoid" sections with detailed guidance
+- Add "Advanced Topics" or "Further Reading" sections where relevant
+- Include creative analogies, real-world case studies, and practical insights
 
-FOR POLICY DOCUMENTS - USE THIS STRUCTURE:
+Generate a document so specific, comprehensive, and creative that it appears to have been written by an expert specifically for this ${industry || 'business'} context and could be implemented immediately without modification. The document should be extensive, detailed, and cover all aspects thoroughly with multiple points and perspectives.
 
-**SECTION ORDER:**
-1. Large POLICY header
-2. Generated on: [current date] 
-3. Specific policy title
-4. Executive Summary (2-3 paragraphs)
-5. Purpose and Scope
-6. Definitions (bullet points with terms)
-7. Policy Statement  
-8. Procedures (with subsections)
-9. Responsibilities
-10. Compliance and Monitoring
-11. Review and Updates
-12. Contact Information
+FOR POLICY DOCUMENTS - USE THIS EXACT REFERENCE STRUCTURE:
 
-**FORMATTING:**
-- Use bullet points for definitions and lists
-- Use numbered steps for procedures  
-- Write substantial content for each section
-- Make everything specific to the policy topic
-- Use professional, authoritative tone
-- Follow the same structure as professional policy documents`;
+**MANDATORY SECTION ORDER (MATCH REFERENCE EXACTLY):**
+1. **# **POLICY**** (large header)
+2. **Generated on:** ${currentDate} (use this exact current date)
+3. **## [Policy Title]** (specific, descriptive title)
+4. **## Executive Summary** (single paragraph, 3-4 sentences)
+5. **## Purpose and Scope** (single paragraph explaining applicability)
+6. **## Definitions** (bullet points with **bold terms** and definitions)
+7. **## Policy Statement** (single paragraph with commitment)
+8. **## Procedures** (main section with multiple subsections - EXPAND WITH 15-20 DETAILED POINTS):
+   - **### Preventive Measures** (10-15 detailed bullet points with specific actions)
+   - **### Incident Response Procedures** (12-15 numbered steps with bold titles and detailed explanations)
+   - **### Additional Controls** (8-10 additional preventive measures)
+   - **### Monitoring and Detection** (8-12 monitoring and detection points)
+9. **## Responsibilities** (comprehensive section with 10-15 specific roles, responsibilities, and accountability measures)
+10. **## Compliance and Monitoring** (detailed section with 12-18 enforcement, monitoring, and audit points)
+11. **## Review and Updates** (comprehensive section with 8-12 review schedule points, update procedures, and improvement mechanisms)
+12. **## Contact Information** (simple contact details)
+13. **Support Contact** (at the end: Email: support@CARAgrc.com)
+
+**EXACT FORMATTING REQUIREMENTS (MATCH REFERENCE):**
+- Use # **POLICY** for main header (exactly as shown)
+- Use ## for all section headers
+- Use ### for subsection headers only
+- Use • for bullet points (definitions, preventive measures)
+- Use numbered lists (1., 2., 3.) for procedures with **bold titles**
+- Keep content concise - single paragraphs for most sections
+- NO tables, NO complex formatting, NO document control sections
+- Simple, clean, professional presentation
+- Consistent spacing between sections
+- End with support contact section: Email: support@CARAgrc.com
+
+**CONTENT REQUIREMENTS (MATCH REFERENCE STYLE):**
+- Write concise, professional content (3-5 sentences per paragraph)
+- Use specific, actionable language
+- Include industry-relevant terminology
+- Focus on practical implementation
+- Keep definitions clear and brief
+- Make procedures specific and numbered
+- Ensure immediate usability
+- Professional but accessible tone`;
 
     return prompt;
+  }
+
+  private postProcessDocument(content: string, request: DocumentRequest): string {
+    let processedContent = content;
+    
+    // Ensure proper document structure for policies
+    if (request.format === 'policy') {
+      processedContent = this.ensurePolicyStructure(processedContent, request);
+    }
+    
+    // Clean up formatting issues
+    processedContent = this.cleanupFormatting(processedContent);
+    
+    // Ensure consistent section numbering
+    processedContent = this.ensureConsistentNumbering(processedContent);
+    
+    // Add support email at the end if not already present
+    const supportEmail = 'support@CARAgrc.com';
+    const supportFooter = `\n\n---\n\n**Support Contact**\n\nFor questions or assistance regarding this document, please contact:\n\nEmail: ${supportEmail}`;
+    
+    if (!processedContent.includes(supportEmail)) {
+      processedContent += supportFooter;
+    }
+    
+    return processedContent;
+  }
+
+  private ensurePolicyStructure(content: string, request: DocumentRequest): string {
+    const currentDate = new Date().toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'numeric', 
+      day: 'numeric' 
+    });
+    
+    // Check if content already has proper policy header
+    if (!content.includes('**POLICY**') && !content.includes('# **POLICY**')) {
+      // Add proper policy header if missing - matching reference format exactly
+      const policyHeader = `# **POLICY**
+
+Generated on: ${currentDate}
+
+`;
+      
+      // Find the main title and insert header before it
+      const titleMatch = content.match(/^#\s+(.+)$/m);
+      if (titleMatch) {
+        content = content.replace(titleMatch[0], policyHeader + '## ' + titleMatch[1]);
+      } else {
+        content = policyHeader + content;
+      }
+    }
+    
+    return content;
+  }
+
+  private cleanupFormatting(content: string): string {
+    let cleaned = content;
+    
+    // Ensure proper spacing between sections
+    cleaned = cleaned.replace(/\n##/g, '\n\n##');
+    cleaned = cleaned.replace(/\n###/g, '\n\n###');
+    
+    // Ensure proper spacing after headers
+    cleaned = cleaned.replace(/^(#{1,6}\s+.+)$/gm, '$1\n');
+    
+    // Clean up multiple consecutive newlines
+    cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
+    
+    // Ensure proper bullet point formatting
+    cleaned = cleaned.replace(/^-\s+/gm, '• ');
+    
+    // Ensure proper table formatting
+    cleaned = cleaned.replace(/\|\s*\|\s*/g, '| |');
+    
+    return cleaned.trim();
+  }
+
+  private ensureConsistentNumbering(content: string): string {
+    let processed = content;
+    
+    // Find all main sections (##) and ensure they're numbered
+    const sections = processed.match(/^##\s+(.+)$/gm);
+    if (sections) {
+      let sectionNumber = 1;
+      sections.forEach(section => {
+        const sectionTitle = section.replace(/^##\s+/, '');
+        // Only add numbers if not already numbered
+        if (!/^\d+\./.test(sectionTitle)) {
+          const numberedSection = `## ${sectionNumber}. ${sectionTitle}`;
+          processed = processed.replace(section, numberedSection);
+          sectionNumber++;
+        }
+      });
+    }
+    
+    return processed;
   }
 
   async generateDocument(request: DocumentRequest): Promise<GeneratedDocument> {
     const systemPrompt = this.buildSystemPrompt(request);
     const userPrompt = this.buildDetailedPrompt(request);
     
-    const content = await this.callOpenAI(userPrompt, systemPrompt);
+    const rawContent = await this.callOpenAI(userPrompt, systemPrompt);
+    
+    // Post-process content to ensure proper structure
+    const content = this.postProcessDocument(rawContent, request);
     
     // Extract title from content or generate one
     const titleMatch = content.match(/^#\s+(.+)$/m);
@@ -890,6 +1134,519 @@ Make this identical in quality and professionalism to what ChatGPT would produce
 
 
 
+  async generateQuizQuestions(topic: string, numberOfQuestions: number = 5): Promise<any[]> {
+    const systemPrompt = `You are an expert quiz creator for ISO standards and compliance training. Create unique, high-quality multiple-choice questions that test understanding and application of knowledge.
+
+CRITICAL REQUIREMENTS:
+- Generate UNIQUE questions every time - never repeat the same questions
+- Create questions that test understanding, not just memorization
+- Include realistic scenarios and practical applications
+- Make wrong answers plausible but clearly incorrect
+- Ensure questions are clear, concise, and unambiguous
+
+QUESTION QUALITY STANDARDS:
+1. Each question must test a specific concept or requirement
+2. Include a mix of knowledge levels (remembering, understanding, applying)
+3. Options should be roughly the same length
+4. Avoid "all of the above" or "none of the above" when possible
+5. One clearly correct answer, three plausible distractors
+
+CRITICAL JSON FORMAT REQUIREMENTS:
+- You MUST return ONLY valid JSON - no markdown, no code blocks, no explanations
+- Use ONLY standard double quotes (") - never use smart quotes or curly quotes
+- The response must be a valid JSON object with a "questions" array property
+- Do NOT include any text before or after the JSON
+- Escape all special characters properly in strings
+- Use only ASCII characters for quotes and apostrophes
+
+RESPONSE FORMAT (JSON):
+Return a JSON object with this exact structure:
+{
+  "questions": [
+  {
+    "id": "1",
+    "question": "Question text here?",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correctAnswer": 0
+  }
+]
+}
+
+The correctAnswer field should be the index (0-3) of the correct option.
+IMPORTANT: Return ONLY the JSON object, nothing else. No markdown, no code blocks, no explanations.`;
+
+    let response: string = '';
+    try {
+      const userPrompt = `Generate ${numberOfQuestions} unique, high-quality multiple-choice questions about: "${topic}"
+
+IMPORTANT:
+- Make each question COMPLETELY UNIQUE and different from typical training questions
+- Focus on practical application and real-world scenarios
+- Test understanding, not just memorization
+- Include specific details relevant to ${topic}
+- Ensure all options are plausible but only one is clearly correct
+- Vary question types and difficulty levels
+
+CRITICAL: Return ONLY a valid JSON object with a "questions" array property. No markdown code blocks, no explanations, no additional text. Use only standard double quotes.`;
+
+      // Use a specialized call for quiz questions that enforces JSON format
+      response = await this.callOpenAIForQuiz(userPrompt, systemPrompt);
+      
+      // Helper function to clean and parse JSON with multiple strategies
+      const parseJSONResponse = (rawResponse: string): any[] => {
+        let cleanedResponse = rawResponse.trim();
+        
+        // Strategy 1: Remove markdown code blocks
+        if (cleanedResponse.includes('```json')) {
+          const jsonBlockMatch = cleanedResponse.match(/```json\s*([\s\S]*?)\s*```/);
+          if (jsonBlockMatch) {
+            cleanedResponse = jsonBlockMatch[1].trim();
+          }
+        } else if (cleanedResponse.includes('```')) {
+          const codeBlockMatch = cleanedResponse.match(/```[a-z]*\s*([\s\S]*?)\s*```/);
+          if (codeBlockMatch) {
+            cleanedResponse = codeBlockMatch[1].trim();
+          }
+        }
+        
+        // Strategy 2: Replace smart quotes and other problematic characters
+        cleanedResponse = cleanedResponse
+          .replace(/[""]/g, '"')  // Replace left/right double quotes
+          .replace(/['']/g, "'")   // Replace left/right single quotes
+          .replace(/[\u2018\u2019]/g, "'") // Unicode single quotes
+          .replace(/[\u201C\u201D]/g, '"') // Unicode double quotes
+          .replace(/[\u2026]/g, '...') // Ellipsis
+          .replace(/[\u2013\u2014]/g, '-') // En/em dashes
+          .replace(/\n\s*\n/g, '\n') // Multiple newlines
+          .trim();
+        
+        // Strategy 3: Try to fix common JSON issues
+        // Fix trailing commas
+        cleanedResponse = cleanedResponse.replace(/,(\s*[}\]])/g, '$1');
+        
+        // Try parsing with multiple attempts
+        let parsed: any = null;
+        let parseError: Error | null = null;
+        
+        // Attempt 1: Direct parse (could be object or array)
+        try {
+          parsed = JSON.parse(cleanedResponse);
+          
+          // If it's an array, return it
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+          
+          // If it's an object, try to extract questions array
+          if (typeof parsed === 'object' && parsed !== null) {
+            if (parsed.questions && Array.isArray(parsed.questions)) {
+              return parsed.questions;
+            }
+            if (parsed.data && Array.isArray(parsed.data)) {
+              return parsed.data;
+            }
+            // If object has array-like structure, try to convert
+            const values = Object.values(parsed);
+            if (values.length > 0 && Array.isArray(values[0])) {
+              return values[0];
+            }
+          }
+        } catch (e) {
+          parseError = e instanceof Error ? e : new Error(String(e));
+        }
+        
+        // Attempt 2: Extract JSON array from text
+        const jsonArrayMatch = cleanedResponse.match(/\[[\s\S]*\]/);
+        if (jsonArrayMatch) {
+          try {
+            parsed = JSON.parse(jsonArrayMatch[0]);
+            if (Array.isArray(parsed)) {
+              return parsed;
+            }
+          } catch (e) {
+            // Continue to next attempt
+          }
+        }
+        
+        // Attempt 3: Extract JSON object and get questions array
+        const jsonObjectMatch = cleanedResponse.match(/\{[\s\S]*\}/);
+        if (jsonObjectMatch) {
+          try {
+            parsed = JSON.parse(jsonObjectMatch[0]);
+            if (parsed.questions && Array.isArray(parsed.questions)) {
+              return parsed.questions;
+            }
+            if (parsed.data && Array.isArray(parsed.data)) {
+              return parsed.data;
+            }
+          } catch (e) {
+            // Continue to next attempt
+          }
+        }
+        
+        // Attempt 4: Try to fix common issues and parse again
+        try {
+          // Try to find array or object boundaries
+          let fixed = cleanedResponse;
+          const firstBracket = Math.max(fixed.indexOf('['), fixed.indexOf('{'));
+          const lastBracket = Math.max(fixed.lastIndexOf(']'), fixed.lastIndexOf('}'));
+          
+          if (firstBracket !== -1 && lastBracket !== -1 && lastBracket > firstBracket) {
+            fixed = fixed.substring(firstBracket, lastBracket + 1);
+          }
+          
+          // Fix unescaped newlines in strings (but be careful not to break valid JSON)
+          // Only fix if it's clearly a problem
+          if (fixed.includes('\n') && !fixed.includes('\\n')) {
+            // This is risky, so we'll skip it for now
+          }
+          
+          parsed = JSON.parse(fixed);
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+          if (parsed.questions && Array.isArray(parsed.questions)) {
+            return parsed.questions;
+          }
+        } catch (e) {
+          // Last attempt failed
+        }
+        
+        // If all attempts failed, throw with helpful error
+        console.error('Failed to parse JSON. Response preview:', cleanedResponse.substring(0, 500));
+        throw new Error(`Failed to parse JSON: ${parseError?.message || 'Invalid JSON format'}`);
+      };
+      
+      const questions = parseJSONResponse(response);
+      
+      // Validate the questions structure
+      if (!Array.isArray(questions)) {
+        throw new Error('Response is not an array');
+      }
+      
+      if (questions.length === 0) {
+        throw new Error('No questions generated');
+      }
+      
+      // Validate and normalize each question
+      const validatedQuestions = questions.map((q: any, index: number) => {
+        // Ensure all required fields exist
+        if (!q.question || typeof q.question !== 'string') {
+          throw new Error(`Invalid question text at index ${index}`);
+        }
+        
+        if (!Array.isArray(q.options) || q.options.length < 2) {
+          throw new Error(`Invalid options array at index ${index}`);
+        }
+        
+        // Ensure correctAnswer is a valid number
+        let correctAnswer = q.correctAnswer;
+        if (typeof correctAnswer !== 'number') {
+          // Try to convert if it's a string number
+          correctAnswer = parseInt(String(correctAnswer), 10);
+          if (isNaN(correctAnswer)) {
+            throw new Error(`Invalid correctAnswer at index ${index}`);
+          }
+        }
+        
+        // Ensure correctAnswer is within bounds
+        if (correctAnswer < 0 || correctAnswer >= q.options.length) {
+          throw new Error(`correctAnswer out of bounds at index ${index}`);
+        }
+        
+        return {
+          id: q.id || `q-${index + 1}`,
+          question: q.question.trim(),
+          options: q.options.map((opt: any) => String(opt).trim()),
+          correctAnswer: correctAnswer
+        };
+      });
+      
+      return validatedQuestions;
+    } catch (error) {
+      console.error('Error generating quiz questions:', error);
+      
+      // Log the actual response for debugging
+      if (response) {
+        console.error('AI Response that failed to parse:', response.substring(0, 1000));
+      }
+      
+      // Provide more specific error messages
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      
+      if (errorMessage.includes('401') || errorMessage.includes('Incorrect API key') || errorMessage.includes('Invalid API key')) {
+        throw new Error('❌ Invalid OpenAI API Key. Please check your VITE_OPENAI_API_KEY in the .env file and make sure it\'s correct.');
+      } else if (errorMessage.includes('429') || errorMessage.includes('rate limit') || errorMessage.includes('Rate limit')) {
+        throw new Error('⏱️ OpenAI Rate Limit Reached. Please wait a moment and try again.');
+      } else if (errorMessage.includes('quota') || errorMessage.includes('insufficient_quota')) {
+        throw new Error('💳 OpenAI API Quota Exceeded. Please check your billing at https://platform.openai.com/account/billing');
+      } else if (errorMessage.includes('API key not configured')) {
+        throw new Error('🔑 OpenAI API Key Not Configured. Please add VITE_OPENAI_API_KEY to your .env file.');
+      } else if (errorMessage.includes('JSON') || errorMessage.includes('Unexpected token') || errorMessage.includes('parse') || errorMessage.includes('Failed to parse')) {
+        console.error('Full AI Response:', response);
+        throw new Error('⚠️ Failed to parse AI response. The AI may have returned invalid JSON. Please try again or check the console for details.');
+      } else {
+        throw new Error(`❌ Quiz Generation Error: ${errorMessage}`);
+      }
+    }
+  }
+
+  async generateChecklistItems(topic: string, numberOfItems?: number): Promise<any[]> {
+    // Get ISO standard details if available
+    const isoStandardInfo = this.getISOStandardInfo(topic);
+    
+    const systemPrompt = `You are an expert audit consultant specializing in ISO standards and compliance. Create comprehensive, actionable audit checklist items that help organizations prepare for audits.
+
+CRITICAL REQUIREMENTS FOR UNIQUENESS:
+- Generate COMPLETELY DIFFERENT checklist items every time - never repeat items from previous generations
+- Vary the focus areas, perspectives, and specific aspects covered in each generation
+- Use different wording, angles, and verification approaches each time
+- Rotate through different clauses, requirements, and implementation aspects
+- Include a mix of different priority levels and audit focus areas
+- Ensure maximum variation in question types and verification methods
+
+QUESTION GENERATION STRATEGY:
+- Analyze the ISO standard and determine the OPTIMAL NUMBER of questions based on:
+  * The complexity and scope of the standard
+  * Critical requirements that must be verified
+  * Important implementation areas
+  * Common audit focus points
+  * Best practices and compliance verification needs
+- Generate between 12-25 questions typically, but adjust based on standard importance
+- Prioritize the MOST IMPORTANT and CRITICAL questions first
+- Include questions that cover all essential aspects of the standard
+- Form questions that auditors actually ask during real audits
+
+CHECKLIST ITEM QUALITY STANDARDS:
+1. Each item must be specific, verifiable, and actionable
+2. Items should cover different aspects: documentation, processes, training, records, management commitment, risk management, corrective actions, internal audits, continuous improvement
+3. Use clear, concise language that auditors would use
+4. Focus on what auditors actually check during certification audits
+5. Include both mandatory requirements and implementation verification points
+6. Prioritize critical compliance areas and high-risk areas
+7. Cover different clauses and requirements of the standard
+
+VARIATION REQUIREMENTS:
+- Each generation must be UNIQUE - vary the specific requirements, clauses, and aspects covered
+- Rotate through different verification methods (document review, interviews, observation, records check)
+- Include different priority areas in each generation
+- Vary the depth and specificity of questions
+- Cover different stakeholder perspectives (management, employees, auditors)
+
+CRITICAL JSON FORMAT REQUIREMENTS:
+- You MUST return ONLY valid JSON - no markdown, no code blocks, no explanations
+- Use ONLY standard double quotes (") - never use smart quotes or curly quotes
+- The response must be a valid JSON object with a "items" array property
+- Do NOT include any text before or after the JSON
+- Escape all special characters properly in strings
+- Use only ASCII characters for quotes and apostrophes
+
+RESPONSE FORMAT (JSON):
+Return a JSON object with this exact structure:
+{
+  "items": [
+    {
+      "id": "1",
+      "item": "Verify that the quality policy is documented and communicated to all personnel",
+      "description": "Check that the policy is accessible and employees understand it"
+    }
+  ]
+}
+
+IMPORTANT: Return ONLY the JSON object, nothing else. No markdown, no code blocks, no explanations.`;
+
+    let response: string = '';
+    try {
+      const numberInstruction = numberOfItems 
+        ? `Generate approximately ${numberOfItems} questions, but prioritize the most important ones.`
+        : `Determine the OPTIMAL NUMBER of questions yourself based on the importance, complexity, and scope of this ISO standard. Generate between 12-25 questions, focusing on the MOST CRITICAL and IMPORTANT audit verification points. The number should reflect the standard's complexity - more comprehensive standards may need more questions, while simpler ones may need fewer.`;
+      
+      // Add timestamp and variation seed to ensure uniqueness
+      const timestamp = new Date().toISOString();
+      const variationSeed = Math.random().toString(36).substring(7);
+      
+      const userPrompt = `Generate unique, comprehensive audit checklist items for: "${topic}"
+${isoStandardInfo ? `\nISO Standard Context:\n${isoStandardInfo}\n` : ''}
+Generation ID: ${timestamp}-${variationSeed}
+
+CRITICAL INSTRUCTIONS:
+${numberInstruction}
+- Make each item COMPLETELY UNIQUE and DIFFERENT from any previous generation
+- This is a NEW generation (ID: ${variationSeed}) - ensure maximum variation
+- Focus on practical audit preparation and compliance verification
+- Prioritize the MOST IMPORTANT questions that auditors focus on
+- Include items covering: documentation, processes, training records, management reviews, corrective actions, risk management, internal audits, continuous improvement
+- Make items specific and verifiable (not generic)
+- Cover different aspects and clauses of the management system
+- Include both mandatory requirements and implementation verification points
+- Vary the verification methods and focus areas
+- Form questions that reflect real audit scenarios
+
+VARIATION REQUIREMENTS (CRITICAL):
+- This generation MUST be COMPLETELY DIFFERENT from any previous generation
+- Vary the specific requirements, clauses, and verification approaches
+- Rotate through different priority areas and focus points
+- Use different wording, perspectives, and question structures
+- Focus on different aspects of the standard in this generation
+- Vary the depth and specificity of questions
+- Include different verification methods (document review, interviews, observation, records check)
+
+QUESTION PRIORITIZATION:
+- Prioritize questions based on audit importance and compliance criticality
+- Include questions that cover the most frequently audited areas
+- Focus on areas where non-compliance has the highest impact
+- Ensure questions cover all critical clauses and requirements
+- Balance between mandatory requirements and best practices
+
+CRITICAL: Return ONLY a valid JSON object with an "items" array property. No markdown code blocks, no explanations, no additional text. Use only standard double quotes.`;
+
+      // Use a specialized call for checklist items that enforces JSON format
+      response = await this.callOpenAIForQuiz(userPrompt, systemPrompt);
+      
+      // Parse the JSON response using the same helper
+      const parseJSONResponse = (rawResponse: string): any[] => {
+        let cleanedResponse = rawResponse.trim();
+        
+        // Remove markdown code blocks
+        if (cleanedResponse.includes('```json')) {
+          const jsonBlockMatch = cleanedResponse.match(/```json\s*([\s\S]*?)\s*```/);
+          if (jsonBlockMatch) {
+            cleanedResponse = jsonBlockMatch[1].trim();
+          }
+        } else if (cleanedResponse.includes('```')) {
+          const codeBlockMatch = cleanedResponse.match(/```[a-z]*\s*([\s\S]*?)\s*```/);
+          if (codeBlockMatch) {
+            cleanedResponse = codeBlockMatch[1].trim();
+          }
+        }
+        
+        // Replace smart quotes
+        cleanedResponse = cleanedResponse
+          .replace(/[""]/g, '"')
+          .replace(/['']/g, "'")
+          .replace(/[\u2018\u2019]/g, "'")
+          .replace(/[\u201C\u201D]/g, '"')
+          .trim();
+        
+        // Fix trailing commas
+        cleanedResponse = cleanedResponse.replace(/,(\s*[}\]])/g, '$1');
+        
+        let parsed: any = null;
+        let parseError: Error | null = null;
+        
+        // Attempt 1: Direct parse
+        try {
+          parsed = JSON.parse(cleanedResponse);
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+          if (parsed.items && Array.isArray(parsed.items)) {
+            return parsed.items;
+          }
+          if (parsed.data && Array.isArray(parsed.data)) {
+            return parsed.data;
+          }
+        } catch (e) {
+          parseError = e instanceof Error ? e : new Error(String(e));
+        }
+        
+        // Attempt 2: Extract JSON array or object
+        const jsonMatch = cleanedResponse.match(/(\[|\{)[\s\S]*(\]|\})/);
+        if (jsonMatch) {
+          try {
+            parsed = JSON.parse(jsonMatch[0]);
+            if (Array.isArray(parsed)) {
+              return parsed;
+            }
+            if (parsed.items && Array.isArray(parsed.items)) {
+              return parsed.items;
+            }
+          } catch (e) {
+            // Continue
+          }
+        }
+        
+        console.error('Failed to parse checklist JSON. Response preview:', cleanedResponse.substring(0, 500));
+        throw new Error(`Failed to parse JSON: ${parseError?.message || 'Invalid JSON format'}`);
+      };
+      
+      const items = parseJSONResponse(response);
+      
+      // Validate the items structure
+      if (!Array.isArray(items)) {
+        throw new Error('Response is not an array');
+      }
+      
+      if (items.length === 0) {
+        throw new Error('No checklist items generated');
+      }
+      
+      // Validate and normalize each item - filter out invalid items instead of throwing
+      const validatedItems = items
+        .map((item: any, index: number) => {
+          // Skip items that don't have valid item text
+          if (!item.item || typeof item.item !== 'string' || item.item.trim().length === 0) {
+            console.warn(`Skipping invalid item at index ${index}:`, item);
+            return null;
+          }
+          
+          // Also check for alternative field names
+          const itemText = item.item || item.text || item.question || item.title || '';
+          if (typeof itemText !== 'string' || itemText.trim().length === 0) {
+            console.warn(`Skipping item at index ${index} with no valid text field:`, item);
+            return null;
+          }
+          
+          return {
+            id: item.id || `item-${index + 1}`,
+            item: itemText.trim(),
+            description: (item.description || item.desc || item.details) ? 
+              String(item.description || item.desc || item.details).trim() : undefined
+          };
+        })
+        .filter((item: any) => item !== null); // Remove null entries
+      
+      // Ensure we have at least some valid items
+      if (validatedItems.length === 0) {
+        console.error('No valid items after validation. Original items:', items);
+        console.error('AI Response:', response?.substring(0, 1000));
+        throw new Error('No valid checklist items were generated. The AI response may have an unexpected format. Please try again.');
+      }
+      
+      // Log if some items were filtered out
+      if (validatedItems.length < items.length) {
+        console.warn(`Filtered out ${items.length - validatedItems.length} invalid items. Kept ${validatedItems.length} valid items.`);
+      }
+      
+      return validatedItems;
+    } catch (error) {
+      console.error('Error generating checklist items:', error);
+      
+      if (response) {
+        console.error('AI Response that failed to parse:', response.substring(0, 1000));
+      }
+      
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      
+      if (errorMessage.includes('401') || errorMessage.includes('Invalid API key')) {
+        throw new Error('❌ Invalid OpenAI API Key. Please check your VITE_OPENAI_API_KEY in the .env file.');
+      } else if (errorMessage.includes('429') || errorMessage.includes('rate limit')) {
+        throw new Error('⏱️ OpenAI Rate Limit Reached. Please wait a moment and try again.');
+      } else if (errorMessage.includes('quota')) {
+        throw new Error('💳 OpenAI API Quota Exceeded. Please check your billing settings.');
+      } else if (errorMessage.includes('API key not configured')) {
+        throw new Error('🔑 OpenAI API Key Not Configured. Please add VITE_OPENAI_API_KEY to your .env file.');
+      } else if (errorMessage.includes('JSON') || errorMessage.includes('parse') || errorMessage.includes('Invalid item text')) {
+        console.error('Full AI Response:', response);
+        throw new Error('⚠️ Failed to parse AI response. Some items may have invalid format. Please try again.');
+      } else if (errorMessage.includes('No valid checklist items')) {
+        throw new Error('⚠️ No valid checklist items were generated. Please try generating again.');
+      } else {
+        throw new Error(`❌ Checklist Generation Error: ${errorMessage}`);
+      }
+    }
+  }
+
   private parseUserRequest(userRequest: string): DocumentRequest {
     const lowerRequest = userRequest.toLowerCase();
     
@@ -1048,7 +1805,8 @@ Make this identical in quality and professionalism to what ChatGPT would produce
       department,
       targetAudience,
       complexity,
-      requirements
+      requirements,
+      language: getLanguageNameForAI('en') // Default to English for now
     };
   }
 }

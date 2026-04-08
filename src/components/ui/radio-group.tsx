@@ -12,7 +12,7 @@ const RadioGroup = React.forwardRef<
     <RadioGroupPrimitive.Root
       className={cn("grid gap-2", className)}
       {...props}
-      ref={ref}
+      ref={ref} 
     />
   )
 })

@@ -1,28 +1,34 @@
 services:
-  # Main web application
+  # FastAPI Backend Service
   - type: web
-    name: civa-platform
-    env: node
+    name: civa-backend
+    env: python
+    region: oregon
     plan: free
-    buildCommand: npm ci && npm run build
-    startCommand: npm run preview
-    healthCheckPath: /
+    branch: main
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
-      - key: NODE_ENV
-        value: production
-      - key: VITE_SUPABASE_URL
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: OPENAI_API_KEY
         sync: false
-      - key: VITE_SUPABASE_ANON_KEY
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: MONGODB_URL
         sync: false
-      - key: VITE_OPENAI_API_KEY
+      - key: MONGODB_DB_NAME
+        value: civa_db
+      - key: SECRET_KEY
         sync: false
-      - key: VITE_GOOGLE_CLIENT_ID
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: 30
+      - key: CORS_ORIGINS
         sync: false
-    headers:
-      - path: /*
-        name: X-Robots-Tag
-        value: noindex
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
