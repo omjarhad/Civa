@@ -1,5 +1,4 @@
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
-from langchain_community.vectorstores import Chroma
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.prompts import PromptTemplate
 from app.config import settings
@@ -9,6 +8,15 @@ import logging
 import hashlib
 import json
 from functools import lru_cache
+
+# Try to import ChromaDB, but make it optional
+try:
+    from langchain_community.vectorstores import Chroma
+    CHROMADB_AVAILABLE = True
+except ImportError:
+    CHROMADB_AVAILABLE = False
+    logger = logging.getLogger(__name__)
+    logger.warning("ChromaDB not available - RAG features will be disabled")
 
 logger = logging.getLogger(__name__)
 
@@ -25,21 +33,29 @@ class RAGService:
             )
             self.persist_directory = "./chroma_db"
             self.text_splitter = RecursiveCharacterTextSplitter(
-                chunk_size=1000,  # Larger chunks for better context and performance
-                chunk_overlap=100,  # Reasonable overlap
+                chunk_size=1000,
+                chunk_overlap=100,
                 length_function=len,
-                separators=["\n\n", "\n", ". ", "! ", "? "],  # Simpler splitting
+                separators=["\n\n", "\n", ". ", "! ", "? "],
                 keep_separator=True
             )
             
             self.vectorstore = None
-            self._initialize_vectorstore()
+            if CHROMADB_AVAILABLE:
+                self._initialize_vectorstore()
+            else:
+                logger.warning("ChromaDB not available - RAG features disabled")
         except Exception as e:
             logger.error(f"Failed to initialize RAG service: {e}")
-            raise
+            # Don't raise - allow service to start without RAG
+            self.vectorstore = None
     
     def _initialize_vectorstore(self):
         """Initialize ChromaDB vector store"""
+        if not CHROMADB_AVAILABLE:
+            logger.warning("ChromaDB not available")
+            return
+            
         print(f"🔧 _initialize_vectorstore called")
         print(f"🔧 persist_directory: {self.persist_directory}")
         print(f"🔧 Directory exists: {os.path.exists(self.persist_directory)}")
