@@ -14,16 +14,9 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str
     OPENAI_MODEL: str = "gpt-4o-mini"
     
-    # Database
-    DATABASE_URL: str = ""
-    
-    # MongoDB
+    # MongoDB Atlas
     MONGODB_URL: str = "mongodb://localhost:27017"
     MONGODB_DB_NAME: str = "civa_db"
-    
-    # Supabase
-    SUPABASE_URL: str = ""
-    SUPABASE_SERVICE_KEY: str = ""
     
     # Security
     SECRET_KEY: str
