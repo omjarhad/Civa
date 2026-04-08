@@ -39,8 +39,5 @@ aiohttp==3.9.1
 # CORS & Middleware
 slowapi==0.1.9
 
-# Optional: Supabase (if using)
-supabase==2.3.0
-
 # Production Server
 gunicorn==21.2.0
