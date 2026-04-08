@@ -33,4 +33,8 @@ export default defineConfig(({ mode }) => ({
       }
     }
   },
+  // Handle environment variables properly
+  define: {
+    'process.env': process.env
+  }
 }));
