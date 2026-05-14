@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 @router.post("/translate", response_model=TranslationResponse)
-@limiter.limit("30/minute")
+# @limiter.limit("30/minute")
 async def translate_text(
     http_request: Request,
     translation_request: TranslationRequest,
@@ -78,7 +78,7 @@ async def translate_text(
 
 
 @router.post("/translate/batch", response_model=BatchTranslationResponse)
-@limiter.limit("10/minute")
+# @limiter.limit("10/minute")
 async def translate_batch(
     http_request: Request,
     batch_request: BatchTranslationRequest,
