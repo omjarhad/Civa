@@ -1,5 +1,5 @@
-# Lightweight Requirements for Render Free Tier
-# Excludes heavy ML dependencies (ChromaDB, transformers, torch)
+# Lightweight Requirements for Render with ML Support
+# Includes transformers for translation service
 
 # Core Framework
 fastapi==0.109.0
@@ -23,16 +23,20 @@ httpx==0.26.0
 # CORS & Rate Limiting
 slowapi>=0.1.9
 
-# AI (OpenAI only - no local models)
+# AI (OpenAI + Translation)
 openai>=1.0.0
 langchain>=0.1.0
 langchain-openai>=0.0.5
 langchain-community>=0.0.20
 
+# Translation Service (Required)
+transformers>=4.30.0
+torch>=2.0.0
+sentencepiece>=0.1.99
+
 # Document Processing (lightweight)
 pypdf>=3.0.0
 python-docx>=1.0.0
 
-# Note: ChromaDB, transformers, torch, and sentencepiece are excluded
-# These are too heavy for Render free tier and cause build failures
-# RAG features will be disabled in production
+# Note: This requires Render Starter plan ($7/month) or higher
+# Free tier doesn't have enough resources for ML models

@@ -15,7 +15,7 @@ class LangChainService:
     
     @property
     def llm(self) -> ChatOpenAI:
-        """Lazy load the main LLM"""
+        """Lazy load the main LLM for document generation"""
         if self._llm is None:
             self._llm = ChatOpenAI(
                 model=settings.OPENAI_MODEL,
@@ -27,20 +27,21 @@ class LangChainService:
     
     @property
     def chat_llm(self) -> ChatOpenAI:
-        """Lazy load the chat LLM with faster model"""
+        """Lazy load the chat LLM - OPTIMIZED FOR FAST ISO CHATBOT ONLY"""
         if self._chat_llm is None:
             self._chat_llm = ChatOpenAI(
                 model="gpt-3.5-turbo",  # Faster model for chat
                 temperature=0.3,  # Lower temperature for faster, more focused responses
-                max_tokens=400,  # Reduced tokens for speed
+                max_tokens=150,  # Reduced tokens for much faster responses
                 openai_api_key=settings.OPENAI_API_KEY,
-                request_timeout=15  # 15 second timeout
+                request_timeout=8,  # 8 second timeout for faster responses
+                streaming=False  # Disable streaming for faster completion
             )
         return self._chat_llm
     
     @property
     def quiz_llm(self) -> ChatOpenAI:
-        """Lazy load the quiz LLM"""
+        """Lazy load the quiz LLM for quiz generation"""
         if self._quiz_llm is None:
             self._quiz_llm = ChatOpenAI(
                 model=settings.OPENAI_MODEL,
@@ -151,26 +152,27 @@ Use professional formatting with ## for sections, ### for subsections, bullet po
         return result.content
     
     async def generate_chat_response(self, message: str, history: list = None, context: str = None) -> str:
-        system_prompt = """You are an expert ISO compliance consultant. Provide concise, actionable advice in 2-3 sentences. Be direct and helpful."""
+        """Generate chat response - OPTIMIZED FOR FAST ISO CHATBOT ONLY"""
+        system_prompt = """You are an ISO compliance expert. Give brief, direct answers in 1-2 sentences."""
         
         if context:
-            # Limit context to avoid token bloat
-            context = context[:500] if len(context) > 500 else context
+            # Minimal context for speed
+            context = context[:200] if len(context) > 200 else context
             system_prompt += f"\n\nContext: {context}"
         
         messages = [("system", system_prompt)]
         
+        # Use minimal history for speed - only last exchange
         if history:
-            # Only use last message for speed
             for msg in history[-1:]:
-                messages.append((msg['role'], msg['content'][:200]))  # Limit message length
+                messages.append((msg['role'], msg['content'][:200]))
         
-        # Limit user message length for speed
-        user_message = message[:300] if len(message) > 300 else message
+        # Limit user message for speed
+        user_message = message[:200] if len(message) > 200 else message
         messages.append(("user", user_message))
         
         prompt = ChatPromptTemplate.from_messages(messages)
-        chain = prompt | self.chat_llm
+        chain = prompt | self.chat_llm  # Uses fast chat_llm
         result = await chain.ainvoke({})
         
         return result.content

@@ -1,0 +1,52 @@
+# CIVA Platform Backend Requirements - Fixed Version
+# This file resolves the numpy dependency conflict by pinning compatible versions
+
+# Core Framework
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+
+# Numpy - MUST be <2.0.0 for langchain compatibility
+numpy>=1.24.0,<2.0.0
+
+# LangChain Stack (requires numpy<2)
+langchain==0.1.0
+langchain-openai==0.0.5
+langchain-community==0.0.20
+
+# Pydantic
+pydantic>=2.0.0,<3.0.0
+pydantic-settings>=2.0.0,<3.0.0
+
+# Environment & Configuration
+python-dotenv==1.0.0
+python-multipart==0.0.9
+
+# Authentication & Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# HTTP Client
+httpx==0.26.0
+
+# Vector Database
+chromadb==0.4.22
+
+# Document Processing
+pypdf==3.17.4
+python-docx==1.1.0
+
+# Translation & ML (800MB total)
+# PyTorch with CPU-only to reduce size
+torch==2.1.2
+transformers==4.36.2
+sentencepiece==0.1.99
+
+# Rate Limiting
+slowapi==0.1.9
+
+# MongoDB
+pymongo==4.6.1
+motor==3.3.2
+
+# Additional dependencies that may be needed
+aiofiles==23.2.1

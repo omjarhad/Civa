@@ -49,6 +49,24 @@ async def startup_event():
                 logger.info("✅ RAG vector store is initialized")
         else:
             logger.warning("⚠️  RAG vector store is NOT initialized")
+            
+        # Setup password reset token indexes
+        try:
+            from app.database.mongodb import get_database
+            db = get_database()
+            reset_tokens = db["password_reset_tokens"]
+            
+            # Create indexes if they don't exist
+            reset_tokens.create_index("token_hash", unique=True)
+            reset_tokens.create_index("email")
+            reset_tokens.create_index("expires_at")
+            reset_tokens.create_index("expires_at", expireAfterSeconds=86400)  # TTL index
+            reset_tokens.create_index([("used", 1), ("used_at", 1)])
+            
+            logger.info("✅ Password reset token indexes created/verified")
+        except Exception as index_error:
+            logger.warning(f"⚠️  Could not create password reset indexes: {index_error}")
+            
     except Exception as e:
         logger.error(f"❌ Failed to initialize RAG service: {e}")
         import traceback

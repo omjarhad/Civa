@@ -12,21 +12,21 @@ router = APIRouter()
 @router.post("/message", response_model=ChatResponse)
 async def send_message(request: ChatRequest):
     try:
-        # Convert conversation history to proper format
+        # Convert conversation history to proper format - only last message for speed
         history = [
             {"role": msg.role, "content": msg.content}
-            for msg in request.conversationHistory
-        ] if request.conversationHistory else []
+            for msg in (request.conversationHistory[-1:] if request.conversationHistory else [])
+        ]
         
         # Check if translation is needed
         user_language = request.language
         original_message = request.message
         
-        # Translate user message to English if needed
+        # Translate user message to English if needed - FAST MODE FOR CHAT
         if user_language and user_language != 'en':
             try:
-                logger.info(f"Translating user message from {user_language} to English")
-                request.message = translation_service.translate(
+                logger.info(f"Translating user message from {user_language} to English (fast mode)")
+                request.message = translation_service.translate_chat(
                     text=request.message,
                     source_lang=user_language,
                     target_lang='en'
@@ -34,18 +34,18 @@ async def send_message(request: ChatRequest):
             except Exception as e:
                 logger.warning(f"Translation failed, using original message: {e}")
         
-        # Generate response using LangChain
+        # Generate response using LangChain - minimal context for speed
         response_text = await langchain_service.generate_chat_response(
             message=request.message,
             history=history,
-            context=request.context
+            context=request.context[:200] if request.context else None  # Limit context
         )
         
-        # Translate response back to user's language if needed
+        # Translate response back to user's language if needed - FAST MODE FOR CHAT
         if user_language and user_language != 'en':
             try:
-                logger.info(f"Translating response from English to {user_language}")
-                response_text = translation_service.translate(
+                logger.info(f"Translating response from English to {user_language} (fast mode)")
+                response_text = translation_service.translate_chat(
                     text=response_text,
                     source_lang='en',
                     target_lang=user_language

@@ -6,16 +6,22 @@ Replaces Supabase auth
 from fastapi import APIRouter, HTTPException, Depends, Header, Request
 from fastapi.responses import JSONResponse
 from app.models.mongodb_auth import SignUpRequest, SignInRequest, AuthResponse, UserResponse
-from app.models.auth import PasswordResetRequest, ChangePasswordRequest
+from app.models.auth import PasswordResetRequest, PasswordResetConfirm, ChangePasswordRequest
 from app.services.mongodb_users import mongodb_user_service
 from app.database import activity_logs
+from app.database.mongodb import get_database
 from app.middleware.rate_limit import limiter, RATE_LIMITS
 from typing import Optional
 from datetime import datetime, timedelta
 import logging
+import secrets
+import hashlib
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+# MongoDB collection for password reset tokens
+RESET_TOKENS_COLLECTION = "password_reset_tokens"
 
 # Add explicit OPTIONS handlers for CORS preflight (without rate limiting)
 @router.options("/signin")
@@ -23,7 +29,8 @@ logger = logging.getLogger(__name__)
 @router.options("/signout")
 @router.options("/me")
 @router.options("/change-password")
-@router.options("/reset-password")
+@router.options("/reset-password/request")
+@router.options("/reset-password/confirm")
 async def handle_cors_preflight(request: Request):
     """Handle CORS preflight requests without rate limiting"""
     logger.info(f"OPTIONS request received: {request.method} {request.url}")
@@ -222,8 +229,174 @@ async def change_password(
         logger.error(f"Change password error: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to change password")
 
-@router.post("/reset-password")
-async def request_password_reset(request: PasswordResetRequest):
-    """Request password reset (send email)"""
-    # TODO: Implement email sending
-    return {"message": "Password reset email sent (not implemented yet)", "success": True}
+def generate_reset_token() -> str:
+    """Generate a secure random token for password reset"""
+    return secrets.token_urlsafe(32)
+
+def hash_token(token: str) -> str:
+    """Hash token for secure storage"""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+@router.post("/reset-password/request")
+@limiter.limit("3/hour")  # Strict rate limit for password reset
+async def request_password_reset(request_obj: Request, request: PasswordResetRequest):
+    """
+    Request password reset - stores token in MongoDB
+    
+    - Generates secure token
+    - Stores hashed token in MongoDB
+    - Sends email with reset link (if email service configured)
+    - Token expires in 1 hour
+    """
+    try:
+        email = request.email.lower()
+        
+        # Check if user exists (but don't reveal if they don't for security)
+        user = mongodb_user_service.get_user_by_email(email)
+        
+        if user:
+            # Generate reset token
+            token = generate_reset_token()
+            token_hash = hash_token(token)
+            
+            # Store in MongoDB
+            db = get_database()
+            reset_tokens = db[RESET_TOKENS_COLLECTION]
+            
+            # Delete any existing tokens for this email
+            reset_tokens.delete_many({"email": email})
+            
+            # Create new token
+            reset_tokens.insert_one({
+                "email": email,
+                "token_hash": token_hash,
+                "created_at": datetime.utcnow(),
+                "expires_at": datetime.utcnow() + timedelta(hours=1),
+                "used": False,
+                "user_id": user['id']
+            })
+            
+            # TODO: Send email with reset link
+            # For now, log the token (REMOVE IN PRODUCTION)
+            logger.info(f"Password reset token for {email}: {token}")
+            logger.info(f"Reset link: http://localhost:8080/reset-password?token={token}")
+            
+            # Log activity
+            activity_logs.log_activity(
+                user_id=user['id'],
+                user_email=user['email'],
+                action="password_reset_requested",
+                resource="auth"
+            )
+        
+        # Always return success to prevent email enumeration
+        return {
+            "message": "If an account exists with this email, you will receive a password reset link shortly.",
+            "success": True
+        }
+        
+    except Exception as e:
+        logger.error(f"Password reset request error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to process password reset request")
+
+@router.get("/reset-password/validate/{token}")
+async def validate_reset_token(token: str):
+    """
+    Validate if a reset token is valid and not expired
+    """
+    try:
+        token_hash = hash_token(token)
+        
+        db = get_database()
+        reset_tokens = db[RESET_TOKENS_COLLECTION]
+        
+        token_data = reset_tokens.find_one({"token_hash": token_hash})
+        
+        if not token_data:
+            return {"valid": False, "message": "Invalid token"}
+        
+        if datetime.utcnow() > token_data["expires_at"]:
+            return {"valid": False, "message": "Token has expired"}
+        
+        if token_data["used"]:
+            return {"valid": False, "message": "Token has already been used"}
+        
+        return {
+            "valid": True,
+            "message": "Token is valid",
+            "email": token_data["email"]
+        }
+        
+    except Exception as e:
+        logger.error(f"Token validation error: {str(e)}")
+        return {"valid": False, "message": "Invalid token"}
+
+@router.post("/reset-password/confirm")
+async def confirm_password_reset(request: PasswordResetConfirm):
+    """
+    Confirm password reset with token
+    
+    - Validates token
+    - Updates user password
+    - Marks token as used
+    - Forces logout on all devices
+    """
+    try:
+        # Validate passwords match
+        if request.new_password != request.confirm_password:
+            raise HTTPException(status_code=400, detail="Passwords do not match")
+        
+        # Validate password strength
+        if len(request.new_password) < 8:
+            raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
+        
+        # Validate token
+        token_hash = hash_token(request.token)
+        
+        db = get_database()
+        reset_tokens = db[RESET_TOKENS_COLLECTION]
+        
+        token_data = reset_tokens.find_one({"token_hash": token_hash})
+        
+        if not token_data:
+            raise HTTPException(status_code=400, detail="Invalid token")
+        
+        if datetime.utcnow() > token_data["expires_at"]:
+            raise HTTPException(status_code=400, detail="Token has expired")
+        
+        if token_data["used"]:
+            raise HTTPException(status_code=400, detail="Token has already been used")
+        
+        # Update password
+        new_hash = mongodb_user_service.hash_password(request.new_password)
+        mongodb_user_service.update_user(token_data["user_id"], {
+            "password_hash": new_hash,
+            "force_logout_after": datetime.utcnow()  # Force logout on all devices
+        })
+        
+        # Mark token as used
+        reset_tokens.update_one(
+            {"token_hash": token_hash},
+            {"$set": {"used": True, "used_at": datetime.utcnow()}}
+        )
+        
+        # Log activity
+        activity_logs.log_activity(
+            user_id=token_data["user_id"],
+            user_email=token_data["email"],
+            action="password_reset_completed",
+            resource="auth"
+        )
+        
+        logger.info(f"Password reset successful for: {token_data['email']}")
+        
+        return {
+            "message": "Password has been reset successfully. Please sign in with your new password.",
+            "success": True
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Password reset confirmation error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to reset password")

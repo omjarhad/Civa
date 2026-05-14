@@ -2,7 +2,7 @@
 Translation API endpoints using Meta's NLLB M2M-100 model
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from app.models.translation import (
     TranslationRequest,
     BatchTranslationRequest,
@@ -24,7 +24,8 @@ router = APIRouter()
 @router.post("/translate", response_model=TranslationResponse)
 @limiter.limit("30/minute")
 async def translate_text(
-    request: TranslationRequest,
+    http_request: Request,
+    translation_request: TranslationRequest,
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -38,34 +39,34 @@ async def translate_text(
     Supported languages: en, es, fr, de, it, pt, ru, zh, ja, ko, ar, hi
     """
     try:
-        logger.info(f"Translation request: {request.source_lang} -> {request.target_lang}")
+        logger.info(f"Translation request: {translation_request.source_lang} -> {translation_request.target_lang}")
         
         # Validate language support
-        if not translation_service.is_language_supported(request.source_lang):
+        if not translation_service.is_language_supported(translation_request.source_lang):
             raise HTTPException(
                 status_code=400,
-                detail=f"Source language '{request.source_lang}' is not supported"
+                detail=f"Source language '{translation_request.source_lang}' is not supported"
             )
         
-        if not translation_service.is_language_supported(request.target_lang):
+        if not translation_service.is_language_supported(translation_request.target_lang):
             raise HTTPException(
                 status_code=400,
-                detail=f"Target language '{request.target_lang}' is not supported"
+                detail=f"Target language '{translation_request.target_lang}' is not supported"
             )
         
         # Perform translation
         translated_text = translation_service.translate(
-            text=request.text,
-            source_lang=request.source_lang,
-            target_lang=request.target_lang,
-            max_length=request.max_length
+            text=translation_request.text,
+            source_lang=translation_request.source_lang,
+            target_lang=translation_request.target_lang,
+            max_length=translation_request.max_length
         )
         
         return TranslationResponse(
-            original_text=request.text,
+            original_text=translation_request.text,
             translated_text=translated_text,
-            source_lang=request.source_lang,
-            target_lang=request.target_lang
+            source_lang=translation_request.source_lang,
+            target_lang=translation_request.target_lang
         )
         
     except ValueError as e:
@@ -79,7 +80,8 @@ async def translate_text(
 @router.post("/translate/batch", response_model=BatchTranslationResponse)
 @limiter.limit("10/minute")
 async def translate_batch(
-    request: BatchTranslationRequest,
+    http_request: Request,
+    batch_request: BatchTranslationRequest,
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -93,27 +95,27 @@ async def translate_batch(
     Batch translation is more efficient for translating multiple texts at once.
     """
     try:
-        logger.info(f"Batch translation request: {len(request.texts)} texts, {request.source_lang} -> {request.target_lang}")
+        logger.info(f"Batch translation request: {len(batch_request.texts)} texts, {batch_request.source_lang} -> {batch_request.target_lang}")
         
         # Validate language support
-        if not translation_service.is_language_supported(request.source_lang):
+        if not translation_service.is_language_supported(batch_request.source_lang):
             raise HTTPException(
                 status_code=400,
-                detail=f"Source language '{request.source_lang}' is not supported"
+                detail=f"Source language '{batch_request.source_lang}' is not supported"
             )
         
-        if not translation_service.is_language_supported(request.target_lang):
+        if not translation_service.is_language_supported(batch_request.target_lang):
             raise HTTPException(
                 status_code=400,
-                detail=f"Target language '{request.target_lang}' is not supported"
+                detail=f"Target language '{batch_request.target_lang}' is not supported"
             )
         
         # Perform batch translation
         translated_texts = translation_service.translate_batch(
-            texts=request.texts,
-            source_lang=request.source_lang,
-            target_lang=request.target_lang,
-            max_length=request.max_length
+            texts=batch_request.texts,
+            source_lang=batch_request.source_lang,
+            target_lang=batch_request.target_lang,
+            max_length=batch_request.max_length
         )
         
         # Build response
@@ -121,10 +123,10 @@ async def translate_batch(
             TranslationResponse(
                 original_text=original,
                 translated_text=translated,
-                source_lang=request.source_lang,
-                target_lang=request.target_lang
+                source_lang=batch_request.source_lang,
+                target_lang=batch_request.target_lang
             )
-            for original, translated in zip(request.texts, translated_texts)
+            for original, translated in zip(batch_request.texts, translated_texts)
         ]
         
         return BatchTranslationResponse(

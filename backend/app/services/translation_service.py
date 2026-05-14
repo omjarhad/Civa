@@ -78,7 +78,8 @@ class TranslationService:
         text: str,
         source_lang: str = 'en',
         target_lang: str = 'es',
-        max_length: int = 256  # Reduced for faster chat responses
+        max_length: int = 512,  # Default for documents
+        fast_mode: bool = False  # Fast mode for chat
     ) -> str:
         """
         Translate text from source language to target language
@@ -88,6 +89,7 @@ class TranslationService:
             source_lang: Source language code (e.g., 'en', 'es')
             target_lang: Target language code (e.g., 'es', 'fr')
             max_length: Maximum length of generated translation
+            fast_mode: Use fast settings for chat (reduced quality but faster)
             
         Returns:
             Translated text
@@ -95,6 +97,12 @@ class TranslationService:
         # If source and target are the same, return original text
         if source_lang == target_lang:
             return text
+        
+        # Fast mode optimizations for chat
+        if fast_mode:
+            if len(text) > 500:
+                text = text[:500]
+            max_length = min(max_length, 128)
         
         # Check cache first
         cache_key = f"{source_lang}:{target_lang}:{hash(text)}"
@@ -116,21 +124,25 @@ class TranslationService:
             # Set source language
             self.tokenizer.src_lang = src_code
             
-            # Tokenize input with shorter max length for speed
+            # Tokenize input
             inputs = self.tokenizer(text, return_tensors="pt", padding=True, truncation=True, max_length=max_length)
             inputs = {k: v.to(self.device) for k, v in inputs.items()}
             
             # Get the target language token ID
             forced_bos_token_id = self.tokenizer.convert_tokens_to_ids(tgt_code)
             
-            # Generate translation with faster settings
+            # Choose beam count based on mode
+            num_beams = 2 if fast_mode else 5
+            
+            # Generate translation
             translated_tokens = self.model.generate(
                 **inputs,
                 forced_bos_token_id=forced_bos_token_id,
                 max_length=max_length,
-                num_beams=3,  # Reduced beams for speed
+                num_beams=num_beams,
                 early_stopping=True,
-                do_sample=False  # Disable sampling for speed
+                do_sample=False,
+                use_cache=True
             )
             
             # Decode translation
@@ -144,6 +156,10 @@ class TranslationService:
         except Exception as e:
             logger.error(f"Translation error: {e}")
             raise
+    
+    def translate_chat(self, text: str, source_lang: str = 'en', target_lang: str = 'es') -> str:
+        """Fast translation optimized for chat messages"""
+        return self.translate(text, source_lang, target_lang, max_length=128, fast_mode=True)
     
     def translate_batch(
         self,

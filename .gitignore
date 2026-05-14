@@ -12,8 +12,21 @@ backend/__pycache__/
 .env.local
 .env.production
 .env.*.local
+.env.docker
 backend/.env
 backend/.env.local
+
+# Docker TAR files (too large for git)
+*.tar
+civa-backend.tar
+civa-frontend.tar
+
+# Documentation with sensitive data
+CREDENTIALS.md
+MONGODB_ATLAS_COMPLETE_SETUP.md
+MONGODB_ATLAS_SETUP_COMPLETE.md
+MONGODB_SETUP_SUCCESS.md
+YOUR_DEPLOYMENT_CHECKLIST.md
 
 # Build outputs
 dist/
